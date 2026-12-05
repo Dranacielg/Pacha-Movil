@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+
 import 'map_data.dart';
 import 'map_storage.dart';
 import 'widgets/ruta_map.dart';
@@ -35,7 +37,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
   LatLng? _destinoTocado;
   LatLng? _miUbicacion;
-  List<LatLng> _paradasCercanasAlDestino = [];
+  final List<LatLng> _paradasCercanasAlDestino = [];
   LatLng? _paradaSubida;
   LatLng? _paradaBajada;
   bool _calculandoRuta = false;
@@ -52,9 +54,15 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       _calculandoRuta = true;
     }
     _inicializar();
-    _subPuntos = _storage.streamPuntos().listen((data) {
-      if (mounted) setState(() => _puntos = data);
-    });
+    _subPuntos = _storage.streamPuntos().listen(
+      (data) {
+        if (!mounted) return;
+        setState(() => _puntos = data);
+      },
+      onError: (e) {
+        debugPrint('Error streamPuntos: $e');
+      },
+    );
     _subRutas = _storage.streamRutas().listen(
       (data) {
         if (!mounted) return;
@@ -78,7 +86,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-              'Necesitamos tu ubicación GPS para calcular los colectivos'),
+            'Necesitamos tu ubicación GPS para calcular los colectivos',
+          ),
         ),
       );
       return;
@@ -88,7 +97,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-              '🚌 Buscando colectivos para ${widget.nombreDestino}...'),
+            '🚌 Buscando colectivos para ${widget.nombreDestino}...',
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -116,18 +126,24 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
   Future<void> _obtenerUbicacionActual() async {
     try {
-      LocationPermission permiso = await Geolocator.checkPermission();
+      var permiso = await Geolocator.checkPermission();
       if (permiso == LocationPermission.denied) {
         permiso = await Geolocator.requestPermission();
       }
       if (permiso == LocationPermission.denied ||
-          permiso == LocationPermission.deniedForever) return;
+          permiso == LocationPermission.deniedForever) {
+        return;
+      }
+      // geolocator 14.x: usar LocationSettings en lugar de desiredAccuracy.
       final pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
       if (!mounted) return;
       setState(() => _miUbicacion = LatLng(pos.latitude, pos.longitude));
     } catch (e) {
-      debugPrint("Error GPS: $e");
+      debugPrint('Error GPS: $e');
     }
   }
 
@@ -149,10 +165,13 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     return false;
   }
 
-  void _analizarDestino(LatLng destino) async {
+  Future<void> _analizarDestino(LatLng destino) async {
     if (_miUbicacion == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Necesitamos tu ubicación GPS para calcular')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Necesitamos tu ubicación GPS para calcular'),
+        ),
+      );
       return;
     }
     setState(() {
@@ -167,7 +186,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     });
 
     const Distance dist = Distance();
-    List<Map<String, dynamic>> resultados = [];
+    final resultados = <Map<String, dynamic>>[];
 
     const double maxCaminataSubida = 700;
     const double maxCaminataBajada = 500;
@@ -242,6 +261,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       return costA.compareTo(costB);
     });
 
+    if (!mounted) return;
     setState(() {
       _calculandoRuta = false;
       _resultadosRutas = resultados;
@@ -252,7 +272,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('No hay colectivos que te sirvan para ese viaje')),
+          content: Text('No hay colectivos que te sirvan para ese viaje'),
+        ),
       );
     }
   }
@@ -304,7 +325,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, color: Colors.white70),
+                          icon: const Icon(
+                            Icons.close,
+                            color: Colors.white70,
+                          ),
                           tooltip: 'Limpiar selección',
                           onPressed: () {
                             Navigator.pop(sheetContext);
@@ -387,10 +411,15 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                             ],
                           ),
                           trailing: isSelected
-                              ? const Icon(Icons.check_circle,
-                                  color: Color(0xFFFF7F6C))
-                              : const Icon(Icons.arrow_forward_ios,
-                                  size: 14, color: Colors.white38),
+                              ? const Icon(
+                                  Icons.check_circle,
+                                  color: Color(0xFFFF7F6C),
+                                )
+                              : const Icon(
+                                  Icons.arrow_forward_ios,
+                                  size: 14,
+                                  color: Colors.white38,
+                                ),
                           onTap: () {
                             setState(() {
                               _rutaSeleccionada = ruta;
@@ -424,24 +453,29 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     });
   }
 
-  // 👇 NUEVO: botón circular que mueve la cámara a una parada concreta
+  // Botón circular que mueve la cámara a una parada concreta.
+  // El Tooltip envuelve al Material para que el long-press se detecte
+  // sobre todo el botón, no solo sobre el icono.
   Widget _botonZoomParada({
     required IconData icon,
     required Color color,
     required String tooltip,
     required LatLng parada,
   }) {
-    return Material(
-      color: const Color(0xFF1E2235),
-      borderRadius: BorderRadius.circular(20),
-      elevation: 4,
-      child: InkWell(
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: const Color(0xFF1E2235),
         borderRadius: BorderRadius.circular(20),
-        onTap: () => _mapKey.currentState?.moverCamara(parada, 16.5),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Tooltip(
-            message: tooltip,
+        elevation: 4,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _mapKey.currentState?.moverCamara(parada, 16.5),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
             child: Icon(icon, color: color, size: 20),
           ),
         ),
@@ -476,7 +510,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
   @override
   Widget build(BuildContext context) {
-    String filtro = lineaSeleccionada == 'Urbano' ? 'urbano' : 'santa_ana';
+    final filtro = lineaSeleccionada == 'Urbano' ? 'urbano' : 'santa_ana';
     final rutasDeLaPestana = _rutas
         .where((r) => r.categoriaRuta == filtro)
         .toList()
@@ -486,8 +520,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Colectivos y rutas',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: const Text(
+          'Colectivos y rutas',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
         actions: [
           if (_destinoTocado != null || _rutaSeleccionada != null)
             IconButton(
@@ -502,8 +538,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             height: 300,
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10)),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white10),
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Stack(
@@ -515,8 +552,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                     mostrarEventos: false,
                     mostrarLugares: false,
                     puntos: _puntos,
-                    rutas:
-                        _rutaSeleccionada == null ? [] : [_rutaSeleccionada!],
+                    rutas: _rutaSeleccionada == null
+                        ? const []
+                        : [_rutaSeleccionada!],
                     destinoSeleccionado: _destinoTocado,
                     paradasCercanas: _paradasCercanasAlDestino,
                     paradaSubida: _paradaSubida,
@@ -525,8 +563,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                   ),
                   if (_calculandoRuta)
                     const Center(
-                        child: CircularProgressIndicator(
-                            color: Color(0xFFFF7F6C))),
+                      child: CircularProgressIndicator(
+                        color: Color(0xFFFF7F6C),
+                      ),
+                    ),
                   if (_modoMira)
                     Positioned.fill(
                       child: IgnorePointer(
@@ -534,30 +574,41 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.add,
-                                  size: 40,
-                                  color: Colors.blueAccent,
-                                  shadows: [
-                                    Shadow(color: Colors.white, blurRadius: 4)
-                                  ]),
+                              const Icon(
+                                Icons.add,
+                                size: 40,
+                                color: Colors.blueAccent,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.white,
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 4),
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(4)),
-                                child: const Text('Elegí tu destino',
-                                    style: TextStyle(
-                                        color: Colors.black,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold)),
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'Elegí tu destino',
+                                  style: TextStyle(
+                                    color: Colors.black,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  // ✅ Botón "¿A dónde querés ir?"
+                  // Botón "¿A dónde querés ir?"
                   if (!_modoMira &&
                       _destinoTocado == null &&
                       !_calculandoRuta)
@@ -574,14 +625,15 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                             backgroundColor: const Color(0xFFFF7F6C),
                             foregroundColor: const Color(0xFF131622),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20)),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
                             elevation: 4,
                           ),
                         ),
                       ),
                     ),
 
-                  // 👇 NUEVO: "Ver N líneas" + botones de zoom a subida/bajada
+                  // "Ver N líneas" + botones de zoom a subida/bajada
                   if (!_modoMira &&
                       _destinoTocado != null &&
                       _resultadosRutas.isNotEmpty)
@@ -593,7 +645,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Lista de líneas disponibles
                             ElevatedButton.icon(
                               onPressed: () =>
                                   _mostrarPanelResultados(_resultadosRutas),
@@ -606,12 +657,11 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                                 backgroundColor: const Color(0xFF1E2235),
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20)),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
                                 elevation: 4,
                               ),
                             ),
-                            // Solo si hay una línea elegida:
-                            // zoom a la parada de subida y a la de bajada
                             if (_rutaSeleccionada != null &&
                                 _paradaSubida != null &&
                                 _paradaBajada != null) ...[
@@ -647,9 +697,12 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                             onPressed: () =>
                                 setState(() => _modoMira = false),
                             style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.grey[800]),
-                            child: const Text('Cancelar',
-                                style: TextStyle(color: Colors.white)),
+                              backgroundColor: Colors.grey[800],
+                            ),
+                            child: const Text(
+                              'Cancelar',
+                              style: TextStyle(color: Colors.white),
+                            ),
                           ),
                           const SizedBox(width: 10),
                           ElevatedButton(
@@ -659,9 +712,12 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                               if (centro != null) _analizarDestino(centro);
                             },
                             style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.green),
-                            child: const Text('Confirmar',
-                                style: TextStyle(color: Colors.white)),
+                              backgroundColor: Colors.green,
+                            ),
+                            child: const Text(
+                              'Confirmar',
+                              style: TextStyle(color: Colors.white),
+                            ),
                           ),
                         ],
                       ),
@@ -676,10 +732,14 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                           _mapKey.currentState?.centrarEnMiUbicacion();
                         },
                         child: const CircleAvatar(
-                            radius: 16,
-                            backgroundColor: Color(0xFFFF7F6C),
-                            child: Icon(Icons.my_location,
-                                size: 16, color: Color(0xFF131622))),
+                          radius: 16,
+                          backgroundColor: Color(0xFFFF7F6C),
+                          child: Icon(
+                            Icons.my_location,
+                            size: 16,
+                            color: Color(0xFF131622),
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -692,8 +752,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             child: Container(
               height: 44,
               decoration: BoxDecoration(
-                  color: const Color(0xFF1E2235),
-                  borderRadius: BorderRadius.circular(30)),
+                color: const Color(0xFF1E2235),
+                borderRadius: BorderRadius.circular(30),
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -706,17 +767,21 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                       },
                       child: Container(
                         decoration: BoxDecoration(
-                            color: lineaSeleccionada == 'Urbano'
-                                ? const Color.fromARGB(255, 197, 20, 20)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(30)),
+                          color: lineaSeleccionada == 'Urbano'
+                              ? const Color.fromARGB(255, 197, 20, 20)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(30),
+                        ),
                         alignment: Alignment.center,
-                        child: Text('Urbano',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: lineaSeleccionada == 'Urbano'
-                                    ? Colors.white
-                                    : Colors.white70)),
+                        child: Text(
+                          'Urbano',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: lineaSeleccionada == 'Urbano'
+                                ? Colors.white
+                                : Colors.white70,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -730,17 +795,21 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                       },
                       child: Container(
                         decoration: BoxDecoration(
-                            color: lineaSeleccionada == 'Santa Ana'
-                                ? const Color.fromARGB(255, 240, 243, 67)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(30)),
+                          color: lineaSeleccionada == 'Santa Ana'
+                              ? const Color.fromARGB(255, 240, 243, 67)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(30),
+                        ),
                         alignment: Alignment.center,
-                        child: Text('Santa Ana',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: lineaSeleccionada == 'Santa Ana'
-                                    ? const Color(0xFF131622)
-                                    : Colors.white70)),
+                        child: Text(
+                          'Santa Ana',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: lineaSeleccionada == 'Santa Ana'
+                                ? const Color(0xFF131622)
+                                : Colors.white70,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -752,14 +821,17 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           Expanded(
             child: rutasDeLaPestana.isEmpty
                 ? const Center(
-                    child: Text('No hay líneas guardadas',
-                        style: TextStyle(color: Colors.white38)))
+                    child: Text(
+                      'No hay líneas guardadas',
+                      style: TextStyle(color: Colors.white38),
+                    ),
+                  )
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: rutasDeLaPestana.length,
                     itemBuilder: (context, index) {
                       final ruta = rutasDeLaPestana[index];
-                      bool isSelected = _rutaSeleccionada?.id == ruta.id;
+                      final isSelected = _rutaSeleccionada?.id == ruta.id;
                       return GestureDetector(
                         onTap: () {
                           setState(() {
@@ -783,9 +855,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                                 : const Color(0xFF1E2235),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                                color: isSelected
-                                    ? const Color(0xFFFF7F6C)
-                                    : Colors.white10),
+                              color: isSelected
+                                  ? const Color(0xFFFF7F6C)
+                                  : Colors.white10,
+                            ),
                           ),
                           child: Row(
                             children: [
@@ -795,34 +868,48 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                                     : 'assets/santa_logo.png',
                                 width: 40,
                                 height: 40,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    Icon(Icons.directions_bus,
-                                        color: ruta.color, size: 24),
+                                errorBuilder:
+                                    (context, error, stackTrace) => Icon(
+                                  Icons.directions_bus,
+                                  color: ruta.color,
+                                  size: 24,
+                                ),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
-                                    Text(ruta.nombre,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: Colors.white)),
+                                    Text(
+                                      ruta.nombre,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
                                     if (ruta.empresa.isNotEmpty)
                                       Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(ruta.empresa,
-                                            style: const TextStyle(
-                                                fontSize: 11,
-                                                color: Color(0xFFFF7F6C))),
+                                        padding:
+                                            const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          ruta.empresa,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFFFF7F6C),
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),
                               ),
                               if (isSelected)
-                                const Icon(Icons.check_circle,
-                                    color: Color(0xFFFF7F6C), size: 20),
+                                const Icon(
+                                  Icons.check_circle,
+                                  color: Color(0xFFFF7F6C),
+                                  size: 20,
+                                ),
                             ],
                           ),
                         ),
@@ -839,8 +926,11 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
   Widget _buildBottomNav(BuildContext context, int currentIndex) {
     return Container(
       decoration: const BoxDecoration(
-          color: Color(0xFF161925),
-          border: Border(top: BorderSide(color: Colors.white10, width: 0.5))),
+        color: Color(0xFF161925),
+        border: Border(
+          top: BorderSide(color: Colors.white10, width: 0.5),
+        ),
+      ),
       child: BottomNavigationBar(
         backgroundColor: Colors.transparent,
         type: BottomNavigationBarType.fixed,
@@ -857,14 +947,21 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
         elevation: 0,
         items: const [
           BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined), label: 'Inicio'),
+            icon: Icon(Icons.home_outlined),
+            label: 'Inicio',
+          ),
           BottomNavigationBarItem(
-              icon: Icon(Icons.directions_bus_outlined),
-              label: 'Colectivos'),
+            icon: Icon(Icons.directions_bus_outlined),
+            label: 'Colectivos',
+          ),
           BottomNavigationBarItem(
-              icon: Icon(Icons.calendar_today_outlined), label: 'Eventos'),
+            icon: Icon(Icons.calendar_today_outlined),
+            label: 'Eventos',
+          ),
           BottomNavigationBarItem(
-              icon: Icon(Icons.place_outlined), label: 'Lugares'),
+            icon: Icon(Icons.place_outlined),
+            label: 'Lugares',
+          ),
         ],
       ),
     );

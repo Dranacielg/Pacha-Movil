@@ -1,10 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'widgets/editor_punto.dart';
+
 import 'map_data.dart';
 import 'map_storage.dart';
 import 'widgets/ruta_map.dart';
@@ -33,7 +34,6 @@ class _EventosScreenState extends State<EventosScreen> {
   String _filtroFecha = 'todos';
   LatLng? _miUbicacion;
 
-  // ✅ AHORA SÍ, dentro del State
   bool get _esAdmin =>
       FirebaseAuth.instance.currentUser?.email == 'admin@pacha.com';
 
@@ -49,17 +49,20 @@ class _EventosScreenState extends State<EventosScreen> {
     super.initState();
     _obtenerUbicacion();
     _subPuntos = _storage.streamPuntos().listen((data) {
-      if (mounted) {
-        setState(() {
-          _todosLosPuntos = data;
-          _actualizarLista();
-          // 🔍 Diagnóstico: mirá la consola cuando crees un evento
-          debugPrint('🔍 Puntos totales: ${data.length} · '
-              'Eventos (categoría): ${data.where((p) => p.categoria == 'evento').length} · '
-              'Eventos visibles: ${_eventosFiltrados.length}');
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _todosLosPuntos = data;
+        _actualizarLista();
+        debugPrint(
+          '🔍 Puntos totales: ${data.length} · '
+          'Eventos (categoría): ${data.where((p) => p.categoria == 'evento').length} · '
+          'Eventos visibles: ${_eventosFiltrados.length}',
+        );
+      });
     });
+    // Refresca cada 30s para actualizar badges "EN VIVO" / "HOY".
+    // Para proyecto escolar es aceptable; si la lista crece, migrar a
+    // ValueListenableBuilder alrededor de los badges.
     _tickerEstado = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
@@ -75,19 +78,25 @@ class _EventosScreenState extends State<EventosScreen> {
 
   Future<void> _obtenerUbicacion() async {
     try {
-      final permiso = await Geolocator.checkPermission();
+      var permiso = await Geolocator.checkPermission();
       if (permiso == LocationPermission.denied) {
-        await Geolocator.requestPermission();
+        permiso = await Geolocator.requestPermission();
       }
       if (permiso == LocationPermission.denied ||
-          permiso == LocationPermission.deniedForever) return;
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-      );
-      if (mounted) {
-        setState(() => _miUbicacion = LatLng(pos.latitude, pos.longitude));
+          permiso == LocationPermission.deniedForever) {
+        return;
       }
-    } catch (_) {}
+      // geolocator 14.x: usar LocationSettings en lugar de desiredAccuracy.
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _miUbicacion = LatLng(pos.latitude, pos.longitude));
+    } catch (e) {
+      debugPrint('Error GPS: $e');
+    }
   }
 
   void _actualizarLista() {
@@ -208,7 +217,7 @@ class _EventosScreenState extends State<EventosScreen> {
     return '${(m / 1000).toStringAsFixed(1)} km';
   }
 
-    void _irAColectivos(PuntoInteres evento) {
+  void _irAColectivos(PuntoInteres evento) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -226,26 +235,23 @@ class _EventosScreenState extends State<EventosScreen> {
         '📍 https://www.google.com/maps/search/?api=1&query=${evento.lat},${evento.lng}\n\n'
         '¡Vamos a juntarnos! (vía Qué Pa Cha en Jujuy)';
     await Clipboard.setData(ClipboardData(text: texto));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('📋 Texto copiado. Pegalo en WhatsApp o donde quieras.'),
-          duration: Duration(seconds: 3),
-        ),
-      );
-    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('📋 Texto copiado. Pegalo en WhatsApp o donde quieras.'),
+        duration: Duration(seconds: 3),
+      ),
+    );
   }
 
-  // ✅ Editar evento (solo admin)
   Future<void> _editarEvento(PuntoInteres evento) async {
     final editado = await EditorPunto.editarEvento(context, evento);
     if (editado == null) return;
     await _storage.actualizarPunto(editado);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ Evento actualizado')),
-      );
-    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('✅ Evento actualizado')),
+    );
   }
 
   @override
@@ -254,8 +260,10 @@ class _EventosScreenState extends State<EventosScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Eventos en la Ciudad',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: const Text(
+          'Eventos en la Ciudad',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
         actions: [
           if (_eventoSeleccionado != null)
             IconButton(
@@ -282,15 +290,20 @@ class _EventosScreenState extends State<EventosScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.event_busy,
-                              size: 48, color: Colors.white.withOpacity(0.2)),
+                          Icon(
+                            Icons.event_busy,
+                            size: 48,
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
                           const SizedBox(height: 12),
                           Text(
                             _todosLosPuntos.any((p) => p.categoria == 'evento')
                                 ? 'No hay eventos que coincidan con el filtro'
                                 : 'No hay eventos cargados todavía',
                             style: const TextStyle(
-                                color: Colors.white38, fontSize: 13),
+                              color: Colors.white38,
+                              fontSize: 13,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -342,9 +355,10 @@ class _EventosScreenState extends State<EventosScreen> {
                   child: Text(
                     'Tocá un evento de la lista para verlo',
                     style: TextStyle(
-                        color: Colors.black54,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold),
+                      color: Colors.black54,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -356,8 +370,11 @@ class _EventosScreenState extends State<EventosScreen> {
                 child: const CircleAvatar(
                   radius: 16,
                   backgroundColor: Color(0xFFFF7F6C),
-                  child:
-                      Icon(Icons.my_location, size: 16, color: Color(0xFF131622)),
+                  child: Icon(
+                    Icons.my_location,
+                    size: 16,
+                    color: Color(0xFF131622),
+                  ),
                 ),
               ),
             ),
@@ -451,16 +468,18 @@ class _EventosScreenState extends State<EventosScreen> {
           const Text(
             'PRÓXIMOS EVENTOS',
             style: TextStyle(
-                fontSize: 10,
-                color: Colors.white38,
-                fontWeight: FontWeight.bold),
+              fontSize: 10,
+              color: Colors.white38,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           Text(
             '${_eventosFiltrados.length} programados',
             style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFFFF7F6C),
-                fontWeight: FontWeight.bold),
+              fontSize: 12,
+              color: Color(0xFFFF7F6C),
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
@@ -490,7 +509,7 @@ class _EventosScreenState extends State<EventosScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: color, width: 0.5),
       ),
@@ -503,8 +522,11 @@ class _EventosScreenState extends State<EventosScreen> {
           ],
           Text(
             txt,
-            style:
-                TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color),
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
         ],
       ),
@@ -548,39 +570,48 @@ class _EventosScreenState extends State<EventosScreen> {
                   height: 52,
                   decoration: BoxDecoration(
                     color: vivo
-                        ? Colors.redAccent.withOpacity(0.2)
+                        ? Colors.redAccent.withValues(alpha: 0.2)
                         : const Color(0xFF2E334D),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(evento.icono,
-                      color: vivo ? Colors.redAccent : evento.color, size: 24),
+                  child: Icon(
+                    evento.icono,
+                    color: vivo ? Colors.redAccent : evento.color,
+                    size: 24,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Badge + distancia + ✏️ editar
                       Row(
                         children: [
                           _buildBadgeEstado(evento),
                           const Spacer(),
                           if (distancia != null) ...[
-                            const Icon(Icons.near_me,
-                                size: 11, color: Colors.white38),
+                            const Icon(
+                              Icons.near_me,
+                              size: 11,
+                              color: Colors.white38,
+                            ),
                             const SizedBox(width: 3),
                             Text(
                               distancia,
                               style: const TextStyle(
-                                  fontSize: 10, color: Colors.white54),
+                                fontSize: 10,
+                                color: Colors.white54,
+                              ),
                             ),
                           ],
-                          // ✅ Botón editar (solo admin)
                           if (_esAdmin) ...[
                             const SizedBox(width: 6),
                             IconButton(
-                              icon: const Icon(Icons.edit,
-                                  size: 18, color: Colors.amberAccent),
+                              icon: const Icon(
+                                Icons.edit,
+                                size: 18,
+                                color: Colors.amberAccent,
+                              ),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                               tooltip: 'Editar evento',
@@ -601,8 +632,11 @@ class _EventosScreenState extends State<EventosScreen> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(Icons.calendar_month,
-                              size: 12, color: Colors.amber),
+                          const Icon(
+                            Icons.calendar_month,
+                            size: 12,
+                            color: Colors.amber,
+                          ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
@@ -636,15 +670,22 @@ class _EventosScreenState extends State<EventosScreen> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                                TextButton.icon(
+                TextButton.icon(
                   onPressed: () => _irAColectivos(evento),
-                  icon: const Icon(Icons.directions_bus,
-                      size: 15, color: Colors.teal),
-                  label: const Text('Colectivo',
-                      style: TextStyle(color: Colors.teal, fontSize: 12)),
+                  icon: const Icon(
+                    Icons.directions_bus,
+                    size: 15,
+                    color: Colors.teal,
+                  ),
+                  label: const Text(
+                    'Colectivo',
+                    style: TextStyle(color: Colors.teal, fontSize: 12),
+                  ),
                   style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -658,26 +699,40 @@ class _EventosScreenState extends State<EventosScreen> {
                       nombreLugar: evento.nombre,
                     );
                   },
-                  icon: const Icon(Icons.directions,
-                      size: 15, color: Colors.greenAccent),
-                  label: const Text('Cómo llegar',
-                      style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
+                  icon: const Icon(
+                    Icons.directions,
+                    size: 15,
+                    color: Colors.greenAccent,
+                  ),
+                  label: const Text(
+                    'Cómo llegar',
+                    style: TextStyle(color: Colors.greenAccent, fontSize: 12),
+                  ),
                   style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                 ),
                 TextButton.icon(
                   onPressed: () => _compartirEvento(evento),
-                  icon: const Icon(Icons.share,
-                      size: 15, color: Colors.purpleAccent),
-                  label: const Text('Compartir',
-                      style: TextStyle(color: Colors.purpleAccent, fontSize: 12)),
+                  icon: const Icon(
+                    Icons.share,
+                    size: 15,
+                    color: Colors.purpleAccent,
+                  ),
+                  label: const Text(
+                    'Compartir',
+                    style: TextStyle(color: Colors.purpleAccent, fontSize: 12),
+                  ),
                   style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -704,19 +759,31 @@ class _EventosScreenState extends State<EventosScreen> {
         currentIndex: currentIndex,
         onTap: (index) {
           if (index == 0) Navigator.pushReplacementNamed(context, '/menu');
-          if (index == 1) Navigator.pushReplacementNamed(context, '/colectivos');
+          if (index == 1) {
+            Navigator.pushReplacementNamed(context, '/colectivos');
+          }
           if (index == 3) Navigator.pushReplacementNamed(context, '/lugares');
         },
         selectedFontSize: 11,
         unselectedFontSize: 11,
         elevation: 0,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Inicio'),
           BottomNavigationBarItem(
-              icon: Icon(Icons.directions_bus_outlined), label: 'Colectivos'),
+            icon: Icon(Icons.home_outlined),
+            label: 'Inicio',
+          ),
           BottomNavigationBarItem(
-              icon: Icon(Icons.calendar_today_outlined), label: 'Eventos'),
-          BottomNavigationBarItem(icon: Icon(Icons.place_outlined), label: 'Lugares'),
+            icon: Icon(Icons.directions_bus_outlined),
+            label: 'Colectivos',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_today_outlined),
+            label: 'Eventos',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.place_outlined),
+            label: 'Lugares',
+          ),
         ],
       ),
     );

@@ -14,10 +14,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  // Un solo booleano para ambos campos: al mostrar/ocultar uno, se sincroniza el otro
   bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
   bool _termsAccepted = false;
-  bool _cargando = false; // <-- Para mostrar el circulito de carga
+  bool _cargando = false;
 
   @override
   void dispose() {
@@ -34,53 +34,72 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final password = _passwordController.text.trim();
     final confirmPassword = _confirmPasswordController.text.trim();
 
-    // Validaciones visuales
-    if (name.isEmpty || email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Completá todos los campos')));
+    if (name.isEmpty ||
+        email.isEmpty ||
+        password.isEmpty ||
+        confirmPassword.isEmpty) {
+      _mostrarSnack('Completá todos los campos');
       return;
     }
 
     if (password != confirmPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Las contraseñas no coinciden')));
+      _mostrarSnack('Las contraseñas no coinciden');
       return;
     }
 
     if (password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La contraseña debe tener al menos 6 caracteres')));
+      _mostrarSnack('La contraseña debe tener al menos 6 caracteres');
       return;
     }
 
     if (!_termsAccepted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Debes aceptar los términos y condiciones')));
+      _mostrarSnack('Debes aceptar los términos y condiciones');
       return;
     }
 
     setState(() => _cargando = true);
 
     try {
-      // LÓGICA DE FIREBASE
-      UserCredential userCredential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      final userCredential =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
 
-      // Guardamos el nombre en el perfil de Firebase
-      await userCredential.user?.updateDisplayName(name);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('¡Cuenta creada con éxito! Ya podés iniciar sesión.')));
-        Navigator.pop(context);
+      final user = userCredential.user;
+      if (user != null) {
+        await user.updateDisplayName(name);
+        // Refresca el estado local del usuario para que displayName
+        // esté disponible de inmediato en el resto de la app.
+        await user.reload();
       }
+
+      if (!mounted) return;
+      _mostrarSnack('¡Cuenta creada con éxito! Ya podés iniciar sesión.');
+      Navigator.pop(context);
     } on FirebaseAuthException catch (e) {
       String mensaje = 'Error al registrar';
       if (e.code == 'weak-password') mensaje = 'La contraseña es muy débil';
-      if (e.code == 'email-already-in-use') mensaje = 'Ese correo ya está registrado';
-      if (e.code == 'invalid-email') mensaje = 'El formato del correo no es válido';
-      
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+      if (e.code == 'email-already-in-use') {
+        mensaje = 'Ese correo ya está registrado';
+      }
+      if (e.code == 'invalid-email') {
+        mensaje = 'El formato del correo no es válido';
+      }
+      if (!mounted) return;
+      _mostrarSnack(mensaje);
+    } catch (_) {
+      if (!mounted) return;
+      _mostrarSnack('Ocurrió un error inesperado. Intentá de nuevo.');
     } finally {
       if (mounted) setState(() => _cargando = false);
     }
+  }
+
+  void _mostrarSnack(String mensaje) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mensaje)));
   }
 
   @override
@@ -88,70 +107,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF131622),
       appBar: AppBar(
-        title: const Text('Registro', style: TextStyle(color: Colors.white, fontSize: 18)),
+        title: const Text(
+          'Registro',
+          style: TextStyle(color: Colors.white, fontSize: 18),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: SingleChildScrollView(
-        // AutofillGroup para que el celular sugiera correos y contraseñas
         child: AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Banner superior
-              SizedBox(
-                height: 200,
-                width: double.infinity,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      'assets/bannercerros.png',
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: const Color(0xFF1E2336),
-                        child: const Center(child: Icon(Icons.image, color: Colors.white24, size: 50)),
-                      ),
-                    ),
-                    // Gradiente difuminado
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            const Color(0xFF131622).withOpacity(0.5),
-                            const Color(0xFF131622),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // Textos superpuestos
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Row(
-                            children: [
-                              Icon(Icons.location_on, color: Colors.white70, size: 14),
-                              SizedBox(width: 4),
-                              Text(
-                                'CERROS 7 COLORES - JUJUY, ARGENTINA',
-                                style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              
-              // Formulario principal
+              _buildBanner(),
               Padding(
                 padding: const EdgeInsets.all(24.0),
                 child: Column(
@@ -159,7 +128,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   children: [
                     const Text(
                       'Jujuy se vive mejor\njuntos.',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.white, height: 1.2),
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        height: 1.2,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     const Text(
@@ -168,103 +142,115 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Campo Nombre
-                    const Text('Nombre y apellido', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+                    // Nombre
+                    const _FieldLabel('Nombre y apellido'),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameController,
                       style: const TextStyle(color: Colors.white),
                       autofillHints: const [AutofillHints.name],
-                      decoration: InputDecoration(
-                        hintText: '¿Cómo te llamás?',
-                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
-                        prefixIcon: const Icon(Icons.person_outline, color: Colors.white54),
-                        filled: true,
-                        fillColor: const Color(0xFF1E2336),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      textInputAction: TextInputAction.next,
+                      decoration: _inputDecoration(
+                        hint: '¿Cómo te llamás?',
+                        icon: Icons.person_outline,
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    // Campo Email
-                    const Text('Email', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+                    // Email
+                    const _FieldLabel('Email'),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _emailController,
                       style: const TextStyle(color: Colors.white),
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
-                      decoration: InputDecoration(
-                        hintText: 'Tu email',
-                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
-                        prefixIcon: const Icon(Icons.mail_outline, color: Colors.white54),
-                        filled: true,
-                        fillColor: const Color(0xFF1E2336),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      textInputAction: TextInputAction.next,
+                      decoration: _inputDecoration(
+                        hint: 'Tu email',
+                        icon: Icons.mail_outline,
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    // Campo Contraseña
-                    const Text('Contraseña', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+                    // Contraseña
+                    const _FieldLabel('Contraseña'),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
                       style: const TextStyle(color: Colors.white),
                       autofillHints: const [AutofillHints.newPassword],
-                      decoration: InputDecoration(
-                        hintText: 'Creá una contraseña',
-                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
-                        prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
-                        suffixIcon: IconButton(
-                          icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.white54),
-                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      textInputAction: TextInputAction.next,
+                      decoration: _inputDecoration(
+                        hint: 'Creá una contraseña',
+                        icon: Icons.lock_outline,
+                        suffix: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            color: Colors.white54,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
                         ),
-                        filled: true,
-                        fillColor: const Color(0xFF1E2336),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text('Usá al menos 6 caracteres.', style: TextStyle(color: Colors.white38, fontSize: 11)),
+                    const Text(
+                      'Usá al menos 6 caracteres.',
+                      style: TextStyle(color: Colors.white38, fontSize: 11),
+                    ),
                     const SizedBox(height: 16),
 
-                    // Campo Confirmar Contraseña
-                    const Text('Confirmar contraseña', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+                    // Confirmar contraseña
+                    const _FieldLabel('Confirmar contraseña'),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _confirmPasswordController,
-                      obscureText: _obscureConfirmPassword,
+                      obscureText: _obscurePassword,
                       style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: 'Repetí tu contraseña',
-                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
-                        prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
-                        suffixIcon: IconButton(
-                          icon: Icon(_obscureConfirmPassword ? Icons.visibility_off : Icons.visibility, color: Colors.white54),
-                          onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      autofillHints: const [AutofillHints.newPassword],
+                      textInputAction: TextInputAction.done,
+                      decoration: _inputDecoration(
+                        hint: 'Repetí tu contraseña',
+                        icon: Icons.lock_outline,
+                        suffix: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            color: Colors.white54,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
                         ),
-                        filled: true,
-                        fillColor: const Color(0xFF1E2336),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    // Términos y condiciones
+                    // Términos
                     Row(
                       children: [
                         Checkbox(
                           value: _termsAccepted,
-                          activeColor: const Color(0xFFFF7F6C),
+                          fillColor: const WidgetStatePropertyAll(
+                            Color(0xFFFF7F6C),
+                          ),
                           checkColor: const Color(0xFF131622),
-                          onChanged: (val) => setState(() => _termsAccepted = val ?? false),
+                          onChanged: (val) =>
+                              setState(() => _termsAccepted = val ?? false),
                         ),
                         const Expanded(
                           child: Text(
                             'Acepto los Términos y condiciones y la Política de privacidad.',
-                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -280,33 +266,58 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFFFF7F6C),
                           foregroundColor: const Color(0xFF131622),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                        child: _cargando 
-                          ? const CircularProgressIndicator(color: Color(0xFF131622))
-                          : const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text('Crear mi cuenta', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                                SizedBox(width: 8),
-                                Icon(Icons.arrow_forward, size: 18),
-                              ],
-                            ),
+                        child: _cargando
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  color: Color(0xFF131622),
+                                  strokeWidth: 2.4,
+                                ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Crear mi cuenta',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Icon(Icons.arrow_forward, size: 18),
+                                ],
+                              ),
                       ),
                     ),
                     const SizedBox(height: 20),
 
-                    // Pie de página (Ir a Iniciar sesión)
+                    // Pie
                     Center(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text('¿Ya tenés cuenta? ', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                          const Text(
+                            '¿Ya tenés cuenta? ',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                            ),
+                          ),
                           GestureDetector(
                             onTap: () => Navigator.pop(context),
                             child: const Text(
                               'Iniciá sesión',
-                              style: TextStyle(color: Color(0xFFFF7F6C), fontWeight: FontWeight.bold, fontSize: 13),
+                              style: TextStyle(
+                                color: Color(0xFFFF7F6C),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ],
@@ -318,6 +329,106 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBanner() {
+    return SizedBox(
+      height: 200,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/bannercerros.png',
+            errorBuilder: (context, error, stackTrace) => Container(
+              color: const Color(0xFF1E2336),
+              child: const Center(
+                child: Icon(Icons.image, color: Colors.white24, size: 50),
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  const Color(0xFF131622).withValues(alpha: 0.5),
+                  const Color(0xFF131622),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 24.0,
+              vertical: 16.0,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on,
+                      color: Colors.white70,
+                      size: 14,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'CERROS 7 COLORES - JUJUY, ARGENTINA',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData icon,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
+      prefixIcon: Icon(icon, color: Colors.white54),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: const Color(0xFF1E2336),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  final String text;
+  const _FieldLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
       ),
     );
   }

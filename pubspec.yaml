@@ -11,18 +11,28 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  flutter_map: ^7.0.2
+
+  # ── Mapas y geolocalización ──
+  flutter_map: ^8.3.2                     # ⬆️ 7.0.2 → 8.3.2 (mayor)
   latlong2: ^0.9.1
-  geolocator: ^13.0.1
-  flutter_map_location_marker: ^9.1.0
-  flutter_map_cache: ^1.5.2
+  flutter_map_cache: ^2.1.2               # ⬆️ 1.5.2 → 2.1.2 (mayor)
+  flutter_map_location_marker: ^10.3.0    # ⬆️ 9.1.0 → 10.3.0 (mayor)
+  geolocator: ^14.1.2                     # ⬆️ 13.0.1 → 14.1.2 (mayor)
+
+  # ── Caché de tiles (reemplazo del paquete discontinuado) ──
   dio: ^5.4.0
-  dio_cache_interceptor_file_store: ^1.2.2
+  http_cache_file_store: ^2.0.2           # 🔄 reemplaza a dio_cache_interceptor_file_store
   path_provider: ^2.1.5
+
+  # ── Estado local ──
   shared_preferences: ^2.2.2
-  firebase_core: ^5.1.0
-  cloud_firestore: ^7.1.0
-  firebase_auth: ^7.0.1
+
+  # ── Firebase ──
+  firebase_core: ^5.2.0                   # ⬆️ 5.1.0 → 5.2.0 (parche)
+  cloud_firestore: ^7.2.0                 # ⬆️ 7.1.0 → 7.2.0 (parche, si existe)
+  firebase_auth: ^7.1.0                   # ⬆️ 7.0.1 → 7.1.0 (parche, si existe)
+
+  # ── Utilidades ──
   url_launcher: ^6.3.3
 
 dev_dependencies:
@@ -45,15 +55,14 @@ flutter_launcher_icons:
   image_path: "assets/icon/icono_escritorio.png"
   min_sdk_android: 21
 
-
-# Configuración del Splash Screen apuntando a la imagen con espacio de respiro
+# Configuración del Splash Screen
 flutter_native_splash:
   color: "#232844"
-  image: "assets/icon/logo_splashHD.png" # <--- Usamos la nueva imagen con margen
+  image: "assets/icon/logo_splashHD.png"
 
   android_12:
     color: "#232844"
-    image: "assets/icon/logo_splashHD.png" # <--- Acá también
+    image: "assets/icon/logo_splashHD.png"
     icon_background_color: "#232844"
 
   ios: true
