@@ -267,7 +267,6 @@ class _MapScreenState extends State<MapScreen> {
                   _rutaSeleccionadaId = null;
                   _modoAgregarRuta = true;
                   _modoAgregarPunto = false;
-                  // ⬇️ NUEVO: resetear el switch al empezar una ruta nueva
                   _modoEsParada = true;
                   _panelAbierto = true;
                   _panelHeightFraction = 0.40;
@@ -458,34 +457,21 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Future<void> _crearCategoria() async {
-    final nueva = await showModalBottomSheet<CategoriaLugar>(
+  // ⬇️ NUEVO: abrir el sheet de categorías
+  Future<void> _mostrarCategoriasSheet() async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF161925),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _FormularioCrearCategoriaSheet(
+      builder: (_) => _CategoriasSheet(
         storage: _storage,
-        slugsExistentes: _categorias.map((c) => c.id).toSet(),
+        puntos: _puntos,
+        pedirPassword: _pedirPasswordAdmin,
       ),
     );
-    if (nueva == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('✅ Categoría "${nueva.nombre}" creada')),
-    );
-  }
-
-  Future<void> _toggleResenasCategoria(CategoriaLugar cat) async {
-    final actualizada = cat.copyWith(permiteResenas: !cat.permiteResenas);
-    final ok = await _storage.actualizarCategoria(actualizada);
-    if (!mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('❌ No se pudo actualizar la categoría')),
-      );
-    }
   }
 
   Future<bool> _pedirPasswordAdmin({
@@ -500,107 +486,6 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
     return result == true;
-  }
-
-  Future<void> _eliminarCategoria(CategoriaLugar cat) async {
-    if (_categoriasParaUI.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No podés eliminar la última categoría.'),
-        ),
-      );
-      return;
-    }
-
-    final lugares = _puntos
-        .where((p) => p.categoria == 'lugar' && p.categoriaLugar == cat.id)
-        .toList();
-    final numLugares = lugares.length;
-    final numResenas =
-        lugares.fold<int>(0, (sum, l) => sum + l.resenas.length);
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E2235),
-        title: Text(
-          '¿Eliminar categoría "${cat.nombre}"?',
-          style: const TextStyle(color: Colors.white),
-        ),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              '⚠️ Esta acción es IRREVERSIBLE.',
-              style: TextStyle(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              numLugares > 0
-                  ? 'Se van a eliminar $numLugares '
-                    'lugar${numLugares == 1 ? "" : "es"} '
-                    'y $numResenas reseña${numResenas == 1 ? "" : "s"} asociadas.'
-                  : 'No hay lugares asociados a esta categoría.',
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            child: const Text('Continuar'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-
-    final auth = await _pedirPasswordAdmin(
-      titulo: 'Confirmar eliminación',
-      subtitulo: 'Para eliminar "${cat.nombre}" y sus $numLugares lugares, '
-          'ingresá tu contraseña de admin.',
-    );
-    if (!auth || !mounted) return;
-
-    final resultado = await _storage.eliminarCategoriaConCascada(cat.id);
-    if (!mounted) return;
-
-    if (resultado) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '🗑️ Categoría "${cat.nombre}" eliminada ($numLugares lugares)',
-          ),
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('❌ No se pudo eliminar la categoría')),
-      );
-    }
-  }
-
-  Future<void> _restaurarCategoriasDefault() async {
-    final ok = await _storage.restaurarCategoriasDefault();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? '✅ Categorías default restauradas'
-              : '❌ No se pudieron restaurar',
-        ),
-      ),
-    );
   }
 
   Future<void> _mostrarImportarRuta() async {
@@ -944,7 +829,6 @@ class _MapScreenState extends State<MapScreen> {
               modoAgregarPunto: _modoAgregarPunto,
               modoAgregarRuta: false,
               rutaEnProgreso: _rutaEnProgreso,
-              // ⬇️ NUEVO: pasar paradas en progreso
               paradasEnProgreso: _paradasEnProgreso,
               onMapTap: _alTocarMapa,
               idPuntoDestacado: _puntoSeleccionadoId,
@@ -1210,9 +1094,10 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  // ⬇️ CAMBIO: vuelve a 3 tabs
   Widget _buildPanelTabs() {
     return DefaultTabController(
-      length: 4,
+      length: 3,
       initialIndex: _tabActual,
       child: Column(
         children: [
@@ -1221,13 +1106,10 @@ class _MapScreenState extends State<MapScreen> {
             labelColor: const Color(0xFFFF7F6C),
             unselectedLabelColor: Colors.white54,
             indicatorColor: const Color(0xFFFF7F6C),
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
             tabs: const [
               Tab(text: 'Eventos'),
               Tab(text: 'Lugares'),
               Tab(text: 'Rutas'),
-              Tab(text: 'Categorías'),
             ],
           ),
           Expanded(
@@ -1236,7 +1118,6 @@ class _MapScreenState extends State<MapScreen> {
                 _buildTabEventos(),
                 _buildTabLugares(),
                 _buildTabRutas(),
-                _buildTabCategorias(),
               ],
             ),
           ),
@@ -1259,6 +1140,7 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  // ⬇️ CAMBIO: agrega el botón "Gestionar categorías"
   Widget _buildTabLugares() {
     final lugares = _puntos.where((p) => p.categoria == 'lugar').toList();
     return _tabLayout(
@@ -1270,6 +1152,31 @@ class _MapScreenState extends State<MapScreen> {
       textoBoton: 'Crear nuevo lugar',
       colorBoton: Colors.blueAccent,
       onCrear: () => _empezarAgregar('lugar'),
+      headerExtra: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton.icon(
+            onPressed: _mostrarCategoriasSheet,
+            icon: const Icon(Icons.category_outlined, size: 18),
+            label: Text(
+              'Gestionar categorías (${_categoriasParaUI.length})',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFFF7F6C),
+              side: const BorderSide(color: Color(0xFFFF7F6C)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1286,204 +1193,7 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Widget _buildTabCategorias() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E2235),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.category_outlined,
-                  color: Color(0xFFFF7F6C),
-                  size: 16,
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '🏷️ Estas son las categorías de lugares. Podés activar o desactivar '
-                    'las reseñas en cada una. Los lugares ya creados no se modifican.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Expanded(
-          child: _categorias.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Cargando categorías...',
-                      style: TextStyle(color: Colors.white38, fontSize: 13),
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  itemCount: _categorias.length,
-                  itemBuilder: (_, i) => _itemCategoria(_categorias[i]),
-                ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 62,
-                  child: ElevatedButton.icon(
-                    onPressed: _crearCategoria,
-                    icon: const Icon(Icons.add, size: 22),
-                    label: const Text(
-                      'Crear nueva categoría',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF7F6C),
-                      foregroundColor: const Color(0xFF131622),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                height: 62,
-                width: 62,
-                child: ElevatedButton(
-                  onPressed: _restaurarCategoriasDefault,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E2235),
-                    foregroundColor: Colors.white70,
-                    padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Icon(Icons.restore, size: 22),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _itemCategoria(CategoriaLugar cat) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2235),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: cat.color.withValues(alpha: 0.2),
-                  child: Icon(cat.icono, color: cat.color, size: 18),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        cat.nombre,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (cat.descripcion.isNotEmpty)
-                        Text(
-                          cat.descripcion,
-                          style: const TextStyle(
-                            color: Colors.white38,
-                            fontSize: 11,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
-                ),
-                if (cat.esDefault)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white10,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'default',
-                      style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.redAccent,
-                    size: 20,
-                  ),
-                  tooltip: 'Eliminar categoría',
-                  onPressed: () => _eliminarCategoria(cat),
-                ),
-              ],
-            ),
-          ),
-          SwitchListTile(
-            title: const Text(
-              'Permitir reseñas',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-            value: cat.permiteResenas,
-            activeThumbColor: Colors.greenAccent,
-            activeTrackColor: Colors.greenAccent.withValues(alpha: 0.5),
-            onChanged: (_) => _toggleResenasCategoria(cat),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            dense: true,
-          ),
-        ],
-      ),
-    );
-  }
-
+  // ⬇️ CAMBIO: agrega headerExtra opcional
   Widget _tabLayout<T>({
     required String ayuda,
     required List<T> items,
@@ -1492,6 +1202,7 @@ class _MapScreenState extends State<MapScreen> {
     required String textoBoton,
     required Color colorBoton,
     required VoidCallback onCrear,
+    Widget? headerExtra,
   }) {
     return Column(
       children: [
@@ -1527,6 +1238,7 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
         ),
+        if (headerExtra != null) headerExtra,
         Expanded(
           child: items.isEmpty
               ? Center(
@@ -1817,7 +1529,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  // ⬇️ CAMBIO: contador visible de puntos y paradas
   Widget _buildPanelTrazarRuta() {
     final numParadas = _paradasEnProgreso.length;
     final Color colorParadas = numParadas >= 2
@@ -1842,7 +1553,6 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
               const Spacer(),
-              // Contador de puntos y paradas
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 8,
@@ -1911,7 +1621,6 @@ class _MapScreenState extends State<MapScreen> {
             onChanged: (v) => setState(() => _modoEsParada = v),
             contentPadding: EdgeInsets.zero,
           ),
-          // Aviso si tiene menos de 2 paradas
           if (numParadas < 2)
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 4),
@@ -2005,7 +1714,432 @@ class _MapScreenState extends State<MapScreen> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// DIÁLOGOS Y SHEETS
+// NUEVO: SHEET DE CATEGORÍAS (autocontenido)
+// ═══════════════════════════════════════════════════════════════
+class _CategoriasSheet extends StatefulWidget {
+  final MapStorage storage;
+  final List<PuntoInteres> puntos;
+  final Future<bool> Function({String? titulo, String? subtitulo})
+      pedirPassword;
+
+  const _CategoriasSheet({
+    required this.storage,
+    required this.puntos,
+    required this.pedirPassword,
+  });
+
+  @override
+  State<_CategoriasSheet> createState() => _CategoriasSheetState();
+}
+
+class _CategoriasSheetState extends State<_CategoriasSheet> {
+  List<CategoriaLugar> _categorias = [];
+  StreamSubscription? _sub;
+
+  List<CategoriaLugar> get _categoriasParaUI =>
+      _categorias.isNotEmpty ? _categorias : CategoriasDefault.lista;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.storage.inicializarCategoriasDefault();
+    _sub = widget.storage.streamCategorias().listen(
+      (data) {
+        if (!mounted) return;
+        setState(() => _categorias = data);
+      },
+      onError: (e) {
+        debugPrint('Error streamCategorias en sheet: $e');
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _crearCategoria() async {
+    final nueva = await showModalBottomSheet<CategoriaLugar>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF161925),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _FormularioCrearCategoriaSheet(
+        storage: widget.storage,
+        slugsExistentes: _categorias.map((c) => c.id).toSet(),
+      ),
+    );
+    if (nueva == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('✅ Categoría "${nueva.nombre}" creada')),
+    );
+  }
+
+  Future<void> _toggleResenasCategoria(CategoriaLugar cat) async {
+    final actualizada = cat.copyWith(permiteResenas: !cat.permiteResenas);
+    final ok = await widget.storage.actualizarCategoria(actualizada);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('❌ No se pudo actualizar la categoría')),
+      );
+    }
+  }
+
+  Future<void> _eliminarCategoria(CategoriaLugar cat) async {
+    if (_categoriasParaUI.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No podés eliminar la última categoría.'),
+        ),
+      );
+      return;
+    }
+
+    final lugares = widget.puntos
+        .where((p) => p.categoria == 'lugar' && p.categoriaLugar == cat.id)
+        .toList();
+    final numLugares = lugares.length;
+    final numResenas =
+        lugares.fold<int>(0, (sum, l) => sum + l.resenas.length);
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E2235),
+        title: Text(
+          '¿Eliminar categoría "${cat.nombre}"?',
+          style: const TextStyle(color: Colors.white),
+        ),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '⚠️ Esta acción es IRREVERSIBLE.',
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              numLugares > 0
+                  ? 'Se van a eliminar $numLugares '
+                    'lugar${numLugares == 1 ? "" : "es"} '
+                    'y $numResenas reseña${numResenas == 1 ? "" : "s"} asociadas.'
+                  : 'No hay lugares asociados a esta categoría.',
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            child: const Text('Continuar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final auth = await widget.pedirPassword(
+      titulo: 'Confirmar eliminación',
+      subtitulo: 'Para eliminar "${cat.nombre}" y sus $numLugares lugares, '
+          'ingresá tu contraseña de admin.',
+    );
+    if (!auth || !mounted) return;
+
+    final resultado =
+        await widget.storage.eliminarCategoriaConCascada(cat.id);
+    if (!mounted) return;
+
+    if (resultado) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '🗑️ Categoría "${cat.nombre}" eliminada ($numLugares lugares)',
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('❌ No se pudo eliminar la categoría')),
+      );
+    }
+  }
+
+  Future<void> _restaurarCategoriasDefault() async {
+    final ok = await widget.storage.restaurarCategoriasDefault();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '✅ Categorías default restauradas'
+              : '❌ No se pudieron restaurar',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.85,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            // Handle
+            Container(
+              margin: const EdgeInsets.only(top: 10, bottom: 6),
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            // Header
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.category_outlined,
+                    color: Color(0xFFFF7F6C),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Categorías de lugares',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white70),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            // Banner de ayuda
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E2235),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white10),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: Color(0xFFFF7F6C),
+                      size: 16,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '🏷️ Podés activar o desactivar las reseñas en cada categoría. '
+                        'Eliminar una categoría borra también todos sus lugares y reseñas. '
+                        'Los lugares de las otras categorías no se tocan.',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(color: Colors.white10, height: 1),
+            // Lista
+            Expanded(
+              child: _categorias.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Cargando categorías...',
+                        style: TextStyle(color: Colors.white38, fontSize: 13),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                      itemCount: _categorias.length,
+                      itemBuilder: (_, i) => _itemCategoria(_categorias[i]),
+                    ),
+            ),
+            // Footer
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: ElevatedButton.icon(
+                        onPressed: _crearCategoria,
+                        icon: const Icon(Icons.add, size: 22),
+                        label: const Text(
+                          'Crear nueva categoría',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFF7F6C),
+                          foregroundColor: const Color(0xFF131622),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 56,
+                    width: 56,
+                    child: ElevatedButton(
+                      onPressed: _restaurarCategoriasDefault,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1E2235),
+                        foregroundColor: Colors.white70,
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Icon(Icons.restore, size: 22),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _itemCategoria(CategoriaLugar cat) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E2235),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: cat.color.withValues(alpha: 0.2),
+                  child: Icon(cat.icono, color: cat.color, size: 18),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        cat.nombre,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (cat.descripcion.isNotEmpty)
+                        Text(
+                          cat.descripcion,
+                          style: const TextStyle(
+                            color: Colors.white38,
+                            fontSize: 11,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+                if (cat.esDefault)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white10,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'default',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.redAccent,
+                    size: 20,
+                  ),
+                  tooltip: 'Eliminar categoría',
+                  onPressed: () => _eliminarCategoria(cat),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            title: const Text(
+              'Permitir reseñas',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            value: cat.permiteResenas,
+            activeThumbColor: Colors.greenAccent,
+            activeTrackColor: Colors.greenAccent.withValues(alpha: 0.5),
+            onChanged: (_) => _toggleResenasCategoria(cat),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            dense: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RESTO DE DIÁLOGOS Y SHEETS (SIN CAMBIOS)
 // ═══════════════════════════════════════════════════════════════
 class _EditarRutaDialog extends StatefulWidget {
   final RutaColectivo ruta;
@@ -3116,7 +3250,6 @@ class _FormularioCrearCategoriaSheetState
               ],
             ),
             const SizedBox(height: 12),
-
             TextField(
               controller: _nombreCtrl,
               style: const TextStyle(color: Colors.white),
@@ -3128,7 +3261,6 @@ class _FormularioCrearCategoriaSheetState
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 10),
-
             TextField(
               controller: _slugCtrl,
               style: const TextStyle(
@@ -3147,7 +3279,6 @@ class _FormularioCrearCategoriaSheetState
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 10),
-
             TextField(
               controller: _descCtrl,
               style: const TextStyle(color: Colors.white),
@@ -3157,7 +3288,6 @@ class _FormularioCrearCategoriaSheetState
               maxLines: 2,
             ),
             const SizedBox(height: 20),
-
             const Text(
               'Ícono',
               style: TextStyle(
@@ -3199,7 +3329,6 @@ class _FormularioCrearCategoriaSheetState
               }).toList(),
             ),
             const SizedBox(height: 20),
-
             const Text(
               'Color',
               style: TextStyle(
@@ -3232,7 +3361,6 @@ class _FormularioCrearCategoriaSheetState
               }).toList(),
             ),
             const SizedBox(height: 20),
-
             Container(
               decoration: BoxDecoration(
                 color: const Color(0xFF1E2235),
@@ -3259,7 +3387,6 @@ class _FormularioCrearCategoriaSheetState
               ),
             ),
             const SizedBox(height: 20),
-
             SizedBox(
               width: double.infinity,
               height: 56,
