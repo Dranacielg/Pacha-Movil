@@ -34,6 +34,9 @@ class _EventosScreenState extends State<EventosScreen> {
   String _filtroFecha = 'todos';
   LatLng? _miUbicacion;
 
+  // ⬇️ NUEVO: estado de maximizado
+  bool _mapaMaximizado = false;
+
   bool get _esAdmin =>
       FirebaseAuth.instance.currentUser?.email == 'admin@pacha.com';
 
@@ -74,6 +77,11 @@ class _EventosScreenState extends State<EventosScreen> {
     _tickerEstado?.cancel();
     _busquedaCtrl.dispose();
     super.dispose();
+  }
+
+  // ⬇️ NUEVO: toggle de maximizado
+  void _toggleMapaMaximizado() {
+    setState(() => _mapaMaximizado = !_mapaMaximizado);
   }
 
   Future<void> _obtenerUbicacion() async {
@@ -256,6 +264,29 @@ class _EventosScreenState extends State<EventosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ⬇️ NUEVO: modo maximizado
+    if (_mapaMaximizado) {
+      return Scaffold(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF161925),
+          elevation: 0,
+          title: const Text(
+            'Eventos en la Ciudad',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          actions: [
+            if (_eventoSeleccionado != null)
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: () => setState(() => _eventoSeleccionado = null),
+              ),
+          ],
+        ),
+        body: _buildMiniMapa(maximizado: true),
+        bottomNavigationBar: _buildBottomNav(context, 2),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -323,17 +354,23 @@ class _EventosScreenState extends State<EventosScreen> {
     );
   }
 
-  Widget _buildMiniMapa() {
+  // ⬇️ CAMBIO: acepta `maximizado` para ocupar todo el body
+  Widget _buildMiniMapa({bool maximizado = false}) {
     return Container(
-      height: 250,
+      height: maximizado ? null : 250,
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
-      ),
+      margin: maximizado
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 16),
+      decoration: maximizado
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white10),
+            ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius:
+            maximizado ? BorderRadius.zero : BorderRadius.circular(16),
         child: Stack(
           children: [
             RutaMap(
@@ -365,17 +402,38 @@ class _EventosScreenState extends State<EventosScreen> {
             Positioned(
               bottom: 12,
               right: 12,
-              child: GestureDetector(
-                onTap: () => _mapKey.currentState?.centrarEnMiUbicacion(),
-                child: const CircleAvatar(
-                  radius: 16,
-                  backgroundColor: Color(0xFFFF7F6C),
-                  child: Icon(
-                    Icons.my_location,
-                    size: 16,
-                    color: Color(0xFF131622),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // ⬇️ NUEVO: botón maximizar/achicar
+                  GestureDetector(
+                    onTap: _toggleMapaMaximizado,
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: const Color(0xFF1E2235),
+                      child: Icon(
+                        _mapaMaximizado
+                            ? Icons.close_fullscreen
+                            : Icons.open_in_full,
+                        size: 16,
+                        color: const Color(0xFFFF7F6C),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () => _mapKey.currentState?.centrarEnMiUbicacion(),
+                    child: const CircleAvatar(
+                      radius: 16,
+                      backgroundColor: Color(0xFFFF7F6C),
+                      child: Icon(
+                        Icons.my_location,
+                        size: 16,
+                        color: Color(0xFF131622),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

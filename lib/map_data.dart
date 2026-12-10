@@ -29,7 +29,7 @@ class HorarioAtencion {
 // ─── CLASE RESEÑA ───
 class Resena {
   final String usuario;
-  final String usuarioId;   // NUEVO: UID de FirebaseAuth (identificador real)
+  final String usuarioId;
   final String comentario;
   final double estetica;
   final double atencion;
@@ -38,7 +38,7 @@ class Resena {
 
   Resena({
     required this.usuario,
-    this.usuarioId = '',    // NUEVO (default vacío para datos viejos)
+    this.usuarioId = '',
     required this.comentario,
     required this.estetica,
     required this.atencion,
@@ -50,7 +50,7 @@ class Resena {
 
   Map<String, dynamic> toJson() => {
         'usuario': usuario,
-        'usuarioId': usuarioId,   // NUEVO
+        'usuarioId': usuarioId,
         'comentario': comentario,
         'estetica': estetica,
         'atencion': atencion,
@@ -60,7 +60,7 @@ class Resena {
 
   factory Resena.fromJson(Map<String, dynamic> json) => Resena(
         usuario: json['usuario'],
-        usuarioId: json['usuarioId'] ?? '',   // NUEVO (retrocompatible)
+        usuarioId: json['usuarioId'] ?? '',
         comentario: json['comentario'],
         estetica: (json['estetica'] as num).toDouble(),
         atencion: (json['atencion'] as num).toDouble(),
@@ -138,10 +138,14 @@ class PuntoInteres {
         categoria: json['categoria'] ?? 'lugar',
         categoriaLugar: json['categoriaLugar'] ?? '',
         horarios: json['horarios'] != null
-            ? (json['horarios'] as List).map((h) => HorarioAtencion.fromJson(h)).toList()
+            ? (json['horarios'] as List)
+                .map((h) => HorarioAtencion.fromJson(h))
+                .toList()
             : [],
         resenas: json['resenas'] != null
-            ? (json['resenas'] as List).map((r) => Resena.fromJson(r)).toList()
+            ? (json['resenas'] as List)
+                .map((r) => Resena.fromJson(r))
+                .toList()
             : [],
         fechaInicio: json['fechaInicio'],
         fechaFin: json['fechaFin'],
@@ -158,9 +162,8 @@ class RutaColectivo {
   final String categoriaRuta;
   final String empresa;
 
-  // 👇 NUEVOS: índices de inicio y retorno dentro del array paradas
-  final int? indiceInicio;   // dónde arranca el recorrido (null = 0)
-  final int? indiceRetorno;  // dónde termina ida / empieza vuelta (null = sin vuelta)
+  final int? indiceInicio;
+  final int? indiceRetorno;
 
   RutaColectivo({
     required this.id,
@@ -237,4 +240,166 @@ class RutaColectivo {
           : (indiceRetorno ?? this.indiceRetorno),
     );
   }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CATEGORÍAS DE LUGAR (NUEVO)
+// ═══════════════════════════════════════════════════════════════
+
+// ─── CLASE CATEGORÍA DE LUGAR ───
+class CategoriaLugar {
+  final String id;          // slug: 'gastronomia', 'hospitales'
+  final String nombre;      // nombre visible: 'Gastronomía', 'Hospitales'
+  final String descripcion; // breve descripción
+  final int iconoCode;
+  final int colorValue;
+  final bool permiteResenas;
+  final bool esDefault;     // para el botón "Restaurar default" (Fase 2)
+
+  CategoriaLugar({
+    required this.id,
+    required this.nombre,
+    this.descripcion = '',
+    required this.iconoCode,
+    required this.colorValue,
+    this.permiteResenas = true,   // ← categorías nuevas arrancan con reseñas
+    this.esDefault = false,
+  });
+
+  IconData get icono => IconData(iconoCode, fontFamily: 'MaterialIcons');
+  Color get color => Color(colorValue);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nombre': nombre,
+        'descripcion': descripcion,
+        'iconoCode': iconoCode,
+        'colorValue': colorValue,
+        'permiteResenas': permiteResenas,
+        'esDefault': esDefault,
+      };
+
+  factory CategoriaLugar.fromJson(Map<String, dynamic> json) => CategoriaLugar(
+        id: json['id'] ?? '',
+        nombre: json['nombre'] ?? '',
+        descripcion: json['descripcion'] ?? '',
+        iconoCode: json['iconoCode'] ?? Icons.place.codePoint,
+        colorValue: json['colorValue'] ?? 0xFF2196F3,
+        permiteResenas: json['permiteResenas'] ?? true,  // ← default true
+        esDefault: json['esDefault'] ?? false,
+      );
+
+  CategoriaLugar copyWith({
+    String? id,
+    String? nombre,
+    String? descripcion,
+    int? iconoCode,
+    int? colorValue,
+    bool? permiteResenas,
+    bool? esDefault,
+  }) {
+    return CategoriaLugar(
+      id: id ?? this.id,
+      nombre: nombre ?? this.nombre,
+      descripcion: descripcion ?? this.descripcion,
+      iconoCode: iconoCode ?? this.iconoCode,
+      colorValue: colorValue ?? this.colorValue,
+      permiteResenas: permiteResenas ?? this.permiteResenas,
+      esDefault: esDefault ?? this.esDefault,
+    );
+  }
+}
+
+// ─── LISTA DE CATEGORÍAS DEFAULT ───
+// Se crean automáticamente la primera vez que arranca el admin,
+// SOLO si la colección "categorias" de Firestore está vacía.
+// NO se sobreescriben si ya existen.
+class CategoriasDefault {
+  static List<CategoriaLugar> get lista => [
+        CategoriaLugar(
+          id: 'gastronomia',
+          nombre: 'Gastronomía',
+          descripcion: 'Restaurantes, bares, cafeterías y locales de comida.',
+          iconoCode: Icons.restaurant.codePoint,
+          colorValue: 0xFFFF7F6C,
+          permiteResenas: true,
+          esDefault: true,
+        ),
+        CategoriaLugar(
+          id: 'recreacion',
+          nombre: 'Recreación',
+          descripcion: 'Parques, plazas y espacios al aire libre.',
+          iconoCode: Icons.park.codePoint,
+          colorValue: 0xFF4CAF50,
+          permiteResenas: false,
+          esDefault: true,
+        ),
+        CategoriaLugar(
+          id: 'deportes',
+          nombre: 'Deportes',
+          descripcion: 'Canchas, gimnasios y centros deportivos.',
+          iconoCode: Icons.pool.codePoint,
+          colorValue: 0xFF2196F3,
+          permiteResenas: false,
+          esDefault: true,
+        ),
+        CategoriaLugar(
+          id: 'cultura',
+          nombre: 'Cultura',
+          descripcion: 'Museos, teatros y centros culturales.',
+          iconoCode: Icons.theaters.codePoint,
+          colorValue: 0xFF9C27B0,
+          permiteResenas: true,
+          esDefault: true,
+        ),
+        CategoriaLugar(
+          id: 'compras',
+          nombre: 'Compras',
+          descripcion: 'Shoppings, ferias y locales comerciales.',
+          iconoCode: Icons.shopping_bag.codePoint,
+          colorValue: 0xFFFFC107,
+          permiteResenas: true,
+          esDefault: true,
+        ),
+      ];
+}
+
+// ─── ÍCONOS DISPONIBLES PARA CATEGORÍAS NUEVAS ───
+class IconosCategoria {
+  static const List<IconData> disponibles = [
+    Icons.restaurant,
+    Icons.local_cafe,
+    Icons.local_bar,
+    Icons.park,
+    Icons.pool,
+    Icons.fitness_center,
+    Icons.sports_soccer,
+    Icons.theaters,
+    Icons.museum,
+    Icons.church,
+    Icons.local_hospital,
+    Icons.local_pharmacy,
+    Icons.local_police,
+    Icons.local_fire_department,
+    Icons.school,
+    Icons.local_library,
+    Icons.shopping_bag,
+    Icons.local_gas_station,
+    Icons.local_atm,
+    Icons.place,
+  ];
+}
+
+// ─── COLORES DISPONIBLES PARA CATEGORÍAS NUEVAS ───
+class ColoresCategoria {
+  static const List<int> disponibles = [
+    0xFFFF7F6C, // coral
+    0xFF4CAF50, // verde
+    0xFF2196F3, // azul
+    0xFF9C27B0, // violeta
+    0xFFFFC107, // ámbar
+    0xFF00BCD4, // cyan
+    0xFFE91E63, // rosa
+    0xFF795548, // marrón
+  ];
 }

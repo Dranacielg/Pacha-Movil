@@ -25,25 +25,22 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
 
   List<PuntoInteres> _todosLosPuntos = [];
   List<PuntoInteres> _lugaresFiltrados = [];
+  List<CategoriaLugar> _categorias = [];
   StreamSubscription? _subPuntos;
+  StreamSubscription? _subCategorias;
 
   PuntoInteres? _lugarSeleccionado;
   String _categoriaSeleccionada = 'gastronomia';
 
-  static const _categorias = <Map<String, dynamic>>[
-    {'id': 'gastronomia', 'nombre': 'Gastronomía', 'icono': Icons.restaurant},
-    {'id': 'recreacion', 'nombre': 'Recreación', 'icono': Icons.park},
-    {'id': 'deportes', 'nombre': 'Deportes', 'icono': Icons.pool},
-    {'id': 'cultura', 'nombre': 'Cultura', 'icono': Icons.theaters},
-    {'id': 'compras', 'nombre': 'Compras', 'icono': Icons.shopping_bag},
-  ];
+  // ⬇️ NUEVO: estado de maximizado
+  bool _mapaMaximizado = false;
+
+  List<CategoriaLugar> get _categoriasParaUI =>
+      _categorias.isNotEmpty ? _categorias : CategoriasDefault.lista;
 
   bool get _esAdmin =>
       FirebaseAuth.instance.currentUser?.email == 'admin@pacha.com';
 
-  // Devuelve un ID estable del usuario actual para comparar con `Resena.usuarioId`.
-  // Preferimos `uid` (que es lo que se guarda en reseñas nuevas) y caemos a
-  // `email` para datos viejos.
   String get _currentUserId {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return '';
@@ -58,7 +55,17 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   }
 
   bool _permiteResenas(String subCategoria) {
-    return ['gastronomia', 'cultura', 'compras'].contains(subCategoria);
+    for (final cat in _categoriasParaUI) {
+      if (cat.id == subCategoria) return cat.permiteResenas;
+    }
+    return false;
+  }
+
+  CategoriaLugar? _buscarCategoria(String id) {
+    for (final cat in _categoriasParaUI) {
+      if (cat.id == id) return cat;
+    }
+    return null;
   }
 
   @override
@@ -76,12 +83,36 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
         debugPrint('Error streamPuntos: $e');
       },
     );
+
+    _storage.inicializarCategoriasDefault();
+    _subCategorias = _storage.streamCategorias().listen(
+      (data) {
+        if (!mounted) return;
+        setState(() {
+          _categorias = data;
+          if (data.isNotEmpty &&
+              !data.any((c) => c.id == _categoriaSeleccionada)) {
+            _categoriaSeleccionada = data.first.id;
+            _actualizarListaFiltrada();
+          }
+        });
+      },
+      onError: (e) {
+        debugPrint('Error streamCategorias: $e');
+      },
+    );
   }
 
   @override
   void dispose() {
     _subPuntos?.cancel();
+    _subCategorias?.cancel();
     super.dispose();
+  }
+
+  // ⬇️ NUEVO: toggle de maximizado
+  void _toggleMapaMaximizado() {
+    setState(() => _mapaMaximizado = !_mapaMaximizado);
   }
 
   void _actualizarListaFiltrada() {
@@ -99,9 +130,6 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     }
   }
 
-  // Parser robusto de horas: soporta "08:00", "8:00", "8:00 AM", "8:00 PM",
-  // "8:00 a. m.", "8:00 p. m.".
-  // Devuelve minutos desde medianoche, o null si no se puede parsear.
   static int? _parseHoraAtencion(String raw) {
     var clean = raw.toLowerCase().replaceAll('.', '').trim();
     final isPM = clean.contains('pm');
@@ -118,13 +146,11 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     if (hr < 0 || hr > 23 || mn < 0 || mn > 59) return null;
 
     if (isPM || isAM) {
-      // Formato 12h con sufijo.
       if (hr < 1 || hr > 12) return null;
       var h = hr % 12;
       if (isPM) h += 12;
       return h * 60 + mn;
     }
-    // Formato 24h (sin sufijo).
     return hr * 60 + mn;
   }
 
@@ -151,7 +177,6 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
 
       if (ini == fin) return true;
       if (fin < ini) {
-        // Cruza medianoche.
         if (ahoraMin >= ini || ahoraMin <= fin) return true;
       } else {
         if (ahoraMin >= ini && ahoraMin <= fin) return true;
@@ -350,6 +375,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     final abierto = _estaAbierto(lugar);
     final resenasOrd = _resenasOrdenadas(lugar.resenas);
     final puedeResenar = _permiteResenas(lugar.categoriaLugar);
+    final categoria = _buscarCategoria(lugar.categoriaLugar);
 
     return ListView(
       controller: scrollCtrl,
@@ -428,7 +454,16 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                         ),
                       ),
                       const Spacer(),
-                      if (lugar.categoriaLugar.isNotEmpty)
+                      if (categoria != null)
+                        Text(
+                          categoria.nombre.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: categoria.color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        )
+                      else if (lugar.categoriaLugar.isNotEmpty)
                         Text(
                           lugar.categoriaLugar.toUpperCase(),
                           style: const TextStyle(
@@ -689,6 +724,36 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                 onLugarActualizado: onLugarActualizado,
               ),
             ),
+        ] else ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E2235),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  color: Colors.white38,
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Esta categoría (${categoria?.nombre ?? lugar.categoriaLugar}) '
+                    'no acepta reseñas.',
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
         const SizedBox(height: 16),
       ],
@@ -871,8 +936,122 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     return '${fecha.day}/${fecha.month}/${fecha.year}';
   }
 
+  // ⬇️ NUEVO: build del mini-mapa extraído para reusar en normal y maximizado
+  Widget _buildMiniMapa({bool maximizado = false}) {
+    return Container(
+      height: maximizado ? null : 250,
+      width: double.infinity,
+      margin: maximizado
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 16),
+      decoration: maximizado
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white10),
+            ),
+      child: ClipRRect(
+        borderRadius:
+            maximizado ? BorderRadius.zero : BorderRadius.circular(16),
+        child: Stack(
+          children: [
+            RutaMap(
+              key: _mapKey,
+              mostrarRutas: false,
+              mostrarColectivos: false,
+              mostrarEventos: false,
+              mostrarLugares: true,
+              puntos: _lugarSeleccionado != null
+                  ? [_lugarSeleccionado!]
+                  : const [],
+              rutas: const [],
+              modoAgregarPunto: false,
+            ),
+            if (_lugarSeleccionado == null)
+              const Positioned(
+                top: 10,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Text(
+                    'Tocá un lugar para verlo en el mapa',
+                    style: TextStyle(
+                      color: Colors.black54,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              bottom: 12,
+              right: 12,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // ⬇️ NUEVO: botón maximizar/achicar
+                  GestureDetector(
+                    onTap: _toggleMapaMaximizado,
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: const Color(0xFF1E2235),
+                      child: Icon(
+                        _mapaMaximizado
+                            ? Icons.close_fullscreen
+                            : Icons.open_in_full,
+                        size: 16,
+                        color: const Color(0xFFFF7F6C),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () =>
+                        _mapKey.currentState?.centrarEnMiUbicacion(),
+                    child: const CircleAvatar(
+                      radius: 16,
+                      backgroundColor: Color(0xFFFF7F6C),
+                      child: Icon(
+                        Icons.my_location,
+                        size: 16,
+                        color: Color(0xFF131622),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // ⬇️ NUEVO: modo maximizado
+    if (_mapaMaximizado) {
+      return Scaffold(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF161925),
+          elevation: 0,
+          title: const Text(
+            'Lugares para Conocer',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          actions: [
+            if (_lugarSeleccionado != null)
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: () => setState(() => _lugarSeleccionado = null),
+              ),
+          ],
+        ),
+        body: _buildMiniMapa(maximizado: true),
+        bottomNavigationBar: _buildBottomNav(context, 3),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -891,67 +1070,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
       ),
       body: Column(
         children: [
-          Container(
-            height: 250,
-            width: double.infinity,
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Stack(
-                children: [
-                  RutaMap(
-                    key: _mapKey,
-                    mostrarRutas: false,
-                    mostrarColectivos: false,
-                    mostrarEventos: false,
-                    mostrarLugares: true,
-                    puntos: _lugarSeleccionado != null
-                        ? [_lugarSeleccionado!]
-                        : const [],
-                    rutas: const [],
-                    modoAgregarPunto: false,
-                  ),
-                  if (_lugarSeleccionado == null)
-                    const Positioned(
-                      top: 10,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: Text(
-                          'Tocá un lugar para verlo en el mapa',
-                          style: TextStyle(
-                            color: Colors.black54,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  Positioned(
-                    bottom: 12,
-                    right: 12,
-                    child: GestureDetector(
-                      onTap: () =>
-                          _mapKey.currentState?.centrarEnMiUbicacion(),
-                      child: const CircleAvatar(
-                        radius: 16,
-                        backgroundColor: Color(0xFFFF7F6C),
-                        child: Icon(
-                          Icons.my_location,
-                          size: 16,
-                          color: Color(0xFF131622),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _buildMiniMapa(),
           const SizedBox(height: 12),
 
           SizedBox(
@@ -959,29 +1078,30 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _categorias.length,
+              itemCount: _categoriasParaUI.length,
               itemBuilder: (context, index) {
-                final cat = _categorias[index];
-                final isSel = _categoriaSeleccionada == cat['id'];
+                final cat = _categoriasParaUI[index];
+                final isSel = _categoriaSeleccionada == cat.id;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
-                    label: Text(cat['nombre'] as String),
+                    label: Text(cat.nombre),
                     avatar: Icon(
-                      cat['icono'] as IconData,
+                      cat.icono,
                       size: 16,
-                      color: isSel ? Colors.black : Colors.white70,
+                      color: isSel ? Colors.black : cat.color,
                     ),
                     selected: isSel,
-                    selectedColor: const Color(0xFFFF7F6C),
+                    selectedColor: cat.color,
                     backgroundColor: const Color(0xFF1E2235),
                     labelStyle: TextStyle(
                       color: isSel ? Colors.black : Colors.white70,
                       fontSize: 12,
+                      fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
                     ),
                     onSelected: (_) {
                       setState(() {
-                        _categoriaSeleccionada = cat['id'] as String;
+                        _categoriaSeleccionada = cat.id;
                         _lugarSeleccionado = null;
                         _actualizarListaFiltrada();
                       });
@@ -1021,10 +1141,30 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
 
           Expanded(
             child: _lugaresFiltrados.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No hay lugares en esta categoría',
-                      style: TextStyle(color: Colors.white38),
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.inbox,
+                            size: 40,
+                            color: Colors.white24,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _categoriasParaUI.isEmpty
+                                ? 'No hay categorías todavía. Creá una desde el panel de admin.'
+                                : 'No hay lugares en esta categoría',
+                            style: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 13,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
                     ),
                   )
                 : ListView.builder(
@@ -1043,6 +1183,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   Widget _buildLugarCard(PuntoInteres lugar) {
     final abierto = _estaAbierto(lugar);
     final tieneResenas = _permiteResenas(lugar.categoriaLugar);
+    final categoria = _buscarCategoria(lugar.categoriaLugar);
 
     return GestureDetector(
       onTap: () => _mostrarDetalleLugar(lugar),
@@ -1108,23 +1249,29 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                             ),
                           ),
                           const Spacer(),
-                          if (tieneResenas && lugar.resenas.isNotEmpty) ...[
-                            const Icon(
-                              Icons.star,
-                              color: Colors.amber,
-                              size: 14,
-                            ),
-                            const SizedBox(width: 2),
-                            Text(
-                              '${lugar.puntuacionPromedio.toStringAsFixed(1)} '
-                              '(${lugar.resenas.length})',
-                              style: const TextStyle(
-                                color: Colors.amber,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                          if (categoria != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: categoria.color.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: categoria.color.withValues(alpha: 0.5),
+                                  width: 0.5,
+                                ),
+                              ),
+                              child: Text(
+                                categoria.nombre,
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                  color: categoria.color,
+                                ),
                               ),
                             ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -1153,6 +1300,24 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                 style: const TextStyle(fontSize: 12, color: Colors.white70),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            if (tieneResenas && lugar.resenas.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.star, color: Colors.amber, size: 12),
+                  const SizedBox(width: 3),
+                  Text(
+                    '${lugar.puntuacionPromedio.toStringAsFixed(1)} '
+                    '(${lugar.resenas.length})',
+                    style: const TextStyle(
+                      color: Colors.amber,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

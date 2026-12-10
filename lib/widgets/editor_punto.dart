@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../map_data.dart';
+import '../map_storage.dart';
 
 class EditorPunto {
   // ═══ EDITOR DE EVENTO ═══
@@ -30,13 +33,16 @@ class EditorPunto {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _EditorLugarSheet(lugar: lugar),
+      builder: (_) => _EditorLugarSheet(
+        lugar: lugar,
+        storage: MapStorage(),   // ⬅️ NUEVO: el sheet se suscribe solo
+      ),
     );
   }
 }
 
 // ═══════════════════════════════════════════════════════════
-// EDITOR DE EVENTO (widget con estado para liberar controladores)
+// EDITOR DE EVENTO (sin cambios respecto a la versión anterior)
 // ═══════════════════════════════════════════════════════════
 class _EditorEventoSheet extends StatefulWidget {
   final PuntoInteres evento;
@@ -174,7 +180,7 @@ class _EditorEventoSheetState extends State<_EditorEventoSheet> {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 56,
               child: ElevatedButton.icon(
                 onPressed: _guardar,
                 icon: const Icon(Icons.save),
@@ -197,11 +203,16 @@ class _EditorEventoSheetState extends State<_EditorEventoSheet> {
 }
 
 // ═══════════════════════════════════════════════════════════
-// EDITOR DE LUGAR (widget con estado para liberar controladores)
+// EDITOR DE LUGAR — con dropdown DINÁMICO de categorías
 // ═══════════════════════════════════════════════════════════
 class _EditorLugarSheet extends StatefulWidget {
   final PuntoInteres lugar;
-  const _EditorLugarSheet({required this.lugar});
+  final MapStorage storage;
+
+  const _EditorLugarSheet({
+    required this.lugar,
+    required this.storage,
+  });
 
   @override
   State<_EditorLugarSheet> createState() => _EditorLugarSheetState();
@@ -214,6 +225,18 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
   late List<HorarioAtencion> _horarios;
   late List<Resena> _resenas;
 
+  // ⬇️ NUEVO: stream de categorías
+  List<CategoriaLugar> _categorias = [];
+  StreamSubscription? _subCategorias;
+
+  // Fallback para que el dropdown tenga algo mientras carga
+  List<CategoriaLugar> get _categoriasParaUI =>
+      _categorias.isNotEmpty ? _categorias : CategoriasDefault.lista;
+
+  // ¿La categoría actual del lugar existe en la colección?
+  bool get _categoriaActualExiste =>
+      _categoriasParaUI.any((c) => c.id == _categoriaLugar);
+
   @override
   void initState() {
     super.initState();
@@ -224,10 +247,23 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
         : widget.lugar.categoriaLugar;
     _horarios = List.from(widget.lugar.horarios);
     _resenas = List.from(widget.lugar.resenas);
+
+    // Inicializar default si hace falta y suscribirse al stream
+    widget.storage.inicializarCategoriasDefault();
+    _subCategorias = widget.storage.streamCategorias().listen(
+      (data) {
+        if (!mounted) return;
+        setState(() => _categorias = data);
+      },
+      onError: (e) {
+        debugPrint('Error streamCategorias en editor: $e');
+      },
+    );
   }
 
   @override
   void dispose() {
+    _subCategorias?.cancel();
     _nombreCtrl.dispose();
     _descCtrl.dispose();
     super.dispose();
@@ -258,6 +294,61 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // Construimos los items del dropdown.
+    // Si la categoría actual no existe, la agregamos como "fantasma"
+    // al inicio para que el dropdown no crashee.
+    final items = <DropdownMenuItem<String>>[];
+    if (!_categoriaActualExiste && _categoriaLugar.isNotEmpty) {
+      items.add(
+        DropdownMenuItem<String>(
+          value: _categoriaLugar,
+          child: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: Colors.orangeAccent,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '$_categoriaLugar (categoría eliminada)',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Colors.orangeAccent,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    for (final cat in _categoriasParaUI) {
+      items.add(
+        DropdownMenuItem<String>(
+          value: cat.id,
+          child: Row(
+            children: [
+              Icon(cat.icono, color: cat.color, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  cat.nombre,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Colors.white,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -303,39 +394,57 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
               decoration: const InputDecoration(labelText: 'Descripción'),
             ),
             const SizedBox(height: 16),
+
+            // ⬇️ CAMBIO: dropdown DINÁMICO de categorías
             DropdownButtonFormField<String>(
-              // Flutter 3.35+: `value` está deprecado en favor de `initialValue`.
               initialValue: _categoriaLugar,
               dropdownColor: const Color(0xFF1E2235),
               style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(labelText: 'Tipo de lugar'),
-              items: const [
-                DropdownMenuItem(
-                  value: 'gastronomia',
-                  child: Text('Gastronomía'),
-                ),
-                DropdownMenuItem(
-                  value: 'recreacion',
-                  child: Text('Recreación'),
-                ),
-                DropdownMenuItem(
-                  value: 'deportes',
-                  child: Text('Deportes'),
-                ),
-                DropdownMenuItem(
-                  value: 'cultura',
-                  child: Text('Cultura'),
-                ),
-                DropdownMenuItem(
-                  value: 'compras',
-                  child: Text('Compras'),
-                ),
-              ],
+              items: items,
               onChanged: (v) {
                 if (v == null) return;
                 setState(() => _categoriaLugar = v);
               },
             ),
+
+            // ⬇️ NUEVO: aviso si la categoría original fue eliminada
+            if (!_categoriaActualExiste && _categoriaLugar.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.orangeAccent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: Colors.orangeAccent.withValues(alpha: 0.4),
+                    width: 0.5,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.orangeAccent,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'La categoría "$_categoriaLugar" ya no existe. '
+                        'Elegí una nueva para actualizar el lugar.',
+                        style: const TextStyle(
+                          color: Colors.orangeAccent,
+                          fontSize: 11,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -512,7 +621,7 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 56,
               child: ElevatedButton.icon(
                 onPressed: _guardar,
                 icon: const Icon(Icons.save),
@@ -606,7 +715,6 @@ Future<HorarioAtencion?> _agregarHorario(BuildContext context) async {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
-              // Flutter 3.35+: `value` → `initialValue`.
               initialValue: dia,
               dropdownColor: const Color(0xFF161925),
               style: const TextStyle(color: Colors.white),

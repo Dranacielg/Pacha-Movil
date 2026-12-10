@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 // ── Mapas ──
 import 'package:flutter/material.dart';
@@ -28,6 +29,10 @@ class RutaMap extends StatefulWidget {
   final bool modoAgregarPunto;
   final bool modoAgregarRuta;
   final List<LatLng> rutaEnProgreso;
+
+  // ⬇️ NUEVO: puntos que son paradas del trazo en progreso
+  final List<LatLng> paradasEnProgreso;
+
   final Function(LatLng)? onMapTap;
 
   final LatLng? destinoSeleccionado;
@@ -36,10 +41,11 @@ class RutaMap extends StatefulWidget {
   final LatLng? paradaSubida;
   final LatLng? paradaBajada;
 
-  // ⬇️ NUEVOS: selección exclusiva y paradas numeradas
   final String? idPuntoDestacado;
   final String? idRutaDestacada;
   final bool mostrarNumerosParadas;
+
+  final bool mostrarFlechasDireccion;
 
   const RutaMap({
     super.key,
@@ -52,6 +58,7 @@ class RutaMap extends StatefulWidget {
     this.modoAgregarPunto = false,
     this.modoAgregarRuta = false,
     this.rutaEnProgreso = const [],
+    this.paradasEnProgreso = const [],   // ⬅️ NUEVO
     this.onMapTap,
     this.destinoSeleccionado,
     this.paradasCercanas,
@@ -61,6 +68,7 @@ class RutaMap extends StatefulWidget {
     this.idPuntoDestacado,
     this.idRutaDestacada,
     this.mostrarNumerosParadas = false,
+    this.mostrarFlechasDireccion = true,
   });
 
   @override
@@ -122,6 +130,79 @@ class RutaMapState extends State<RutaMap> {
     return _mapController.camera.center;
   }
 
+  // ═══════════════════════════════════════════════════════════
+  // FLECHAS DE DIRECCIÓN
+  // ═══════════════════════════════════════════════════════════
+  double _calcularBearing(LatLng desde, LatLng hasta) {
+    final lat1 = desde.latitude * math.pi / 180.0;
+    final lat2 = hasta.latitude * math.pi / 180.0;
+    final dLon = (hasta.longitude - desde.longitude) * math.pi / 180.0;
+    final y = math.sin(dLon) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+    return math.atan2(y, x) * 180.0 / math.pi;
+  }
+
+  double _espaciadoFlechas() {
+    if (_currentZoom <= 11) return 800;
+    if (_currentZoom <= 13) return 350;
+    if (_currentZoom <= 15) return 200;
+    if (_currentZoom <= 17) return 120;
+    return 70;
+  }
+
+  double _tamFlecha() {
+    if (_currentZoom >= 16) return 22;
+    if (_currentZoom >= 13) return 18;
+    return 14;
+  }
+
+  List<Marker> _generarFlechasDeRuta(RutaColectivo ruta) {
+    final flechas = <Marker>[];
+    final puntos = ruta.puntosTrazo;
+    if (puntos.length < 2) return flechas;
+
+    final espaciadoMetros = _espaciadoFlechas();
+    final tamFlecha = _tamFlecha();
+
+    const Distance dist = Distance();
+    double acumulado = 0;
+
+    for (int i = 1; i < puntos.length; i++) {
+      final segmento = dist.as(LengthUnit.Meter, puntos[i - 1], puntos[i]);
+      acumulado += segmento;
+
+      if (acumulado >= espaciadoMetros) {
+        final bearing = _calcularBearing(puntos[i - 1], puntos[i]);
+        flechas.add(
+          Marker(
+            point: puntos[i],
+            width: tamFlecha + 4,
+            height: tamFlecha + 4,
+            child: Transform.rotate(
+              angle: bearing * math.pi / 180.0,
+              child: Icon(
+                Icons.navigation,
+                color: Colors.white,
+                size: tamFlecha,
+                shadows: const [
+                  Shadow(
+                    color: Colors.black87,
+                    blurRadius: 3,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        acumulado = 0;
+      }
+    }
+
+    return flechas;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_cacheStore == null) {
@@ -174,7 +255,6 @@ class RutaMapState extends State<RutaMap> {
         if (widget.mostrarRutas)
           PolylineLayer(
             polylines: [
-              // Capa de "glow" solo para la ruta destacada
               ...widget.rutas
                   .where((r) => r.id == widget.idRutaDestacada)
                   .map(
@@ -184,7 +264,6 @@ class RutaMapState extends State<RutaMap> {
                       strokeWidth: 16.0,
                     ),
                   ),
-              // Línea principal
               ...widget.rutas.map(
                 (ruta) {
                   final esDestacada = ruta.id == widget.idRutaDestacada;
@@ -198,7 +277,17 @@ class RutaMapState extends State<RutaMap> {
             ],
           ),
 
-        // ── Paradas (numeradas si hay ruta destacada + flag activo) ──
+        // ── Flechas de dirección sobre las rutas ──
+        if (widget.mostrarRutas &&
+            widget.mostrarFlechasDireccion &&
+            widget.rutas.isNotEmpty)
+          MarkerLayer(
+            markers: widget.rutas
+                .expand((ruta) => _generarFlechasDeRuta(ruta))
+                .toList(),
+          ),
+
+        // ── Paradas de rutas guardadas (numeradas si hay destacada) ──
         if (widget.mostrarRutas)
           MarkerLayer(
             markers: widget.rutas.expand((ruta) {
@@ -258,7 +347,7 @@ class RutaMapState extends State<RutaMap> {
             }).toList(),
           ),
 
-        // ── Ruta en progreso (modo administrador) ──
+        // ── Ruta en progreso (modo administrador): línea naranja ──
         if (widget.rutaEnProgreso.isNotEmpty)
           PolylineLayer(
             polylines: [
@@ -270,18 +359,51 @@ class RutaMapState extends State<RutaMap> {
             ],
           ),
 
+        // ── Puntos del trazo que NO son paradas: naranja chiquito ──
         if (widget.rutaEnProgreso.isNotEmpty)
           MarkerLayer(
-            markers: widget.rutaEnProgreso.map((punto) {
+            markers: widget.rutaEnProgreso
+                .where((p) => !widget.paradasEnProgreso.contains(p))
+                .map((punto) {
+                  return Marker(
+                    point: punto,
+                    width: 12,
+                    height: 12,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.orangeAccent.withValues(alpha: 0.7),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  );
+                }).toList(),
+          ),
+
+        // ── Puntos que SÍ son paradas del trazo: verde con check ──
+        if (widget.paradasEnProgreso.isNotEmpty)
+          MarkerLayer(
+            markers: widget.paradasEnProgreso.map((parada) {
               return Marker(
-                point: punto,
-                width: 20,
-                height: 20,
+                point: parada,
+                width: 26,
+                height: 26,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Colors.orangeAccent,
+                    color: const Color(0xFF00E676),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: Border.all(color: Colors.white, width: 2.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00E676).withValues(alpha: 0.6),
+                        blurRadius: 10,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.check,
+                    color: Colors.white,
+                    size: 14,
                   ),
                 ),
               );
@@ -328,7 +450,8 @@ class RutaMapState extends State<RutaMap> {
                             alpha: esDestacado ? 1.0 : 0.8,
                           ),
                           blurRadius: blurGlow,
-                          spreadRadius: esDestacado ? blurGlow / 2 : blurGlow / 3,
+                          spreadRadius:
+                              esDestacado ? blurGlow / 2 : blurGlow / 3,
                         ),
                       ],
                     ),

@@ -44,6 +44,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
   bool _modoMira = false;
   List<Map<String, dynamic>> _resultadosRutas = [];
 
+  bool _mapaMaximizado = false;
+
   final Completer<void> _rutasListas = Completer<void>();
 
   @override
@@ -124,6 +126,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     super.dispose();
   }
 
+  void _toggleMapaMaximizado() {
+    setState(() => _mapaMaximizado = !_mapaMaximizado);
+  }
+
   Future<void> _obtenerUbicacionActual() async {
     try {
       var permiso = await Geolocator.checkPermission();
@@ -134,7 +140,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           permiso == LocationPermission.deniedForever) {
         return;
       }
-      // geolocator 14.x: usar LocationSettings en lugar de desiredAccuracy.
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
@@ -147,24 +152,90 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     }
   }
 
-  bool _parValido(int i, int j, RutaColectivo ruta) {
+  // ═══════════════════════════════════════════════════════════
+  // DETECCIÓN DE LOOP
+  // ═══════════════════════════════════════════════════════════
+  // Una ruta es "loop" si la primera y la última parada están a menos
+  // de 100m. Es decir, el colectivo sale y vuelve al mismo punto.
+  bool _esRutaLoop(RutaColectivo ruta) {
+    if (ruta.paradas.length < 3) return false;
+    const Distance d = Distance();
+    final gap = d.as(
+      LengthUnit.Meter,
+      ruta.paradas.first,
+      ruta.paradas.last,
+    );
+    return gap < 100;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // VALIDACIÓN DEL PAR (subida, bajada)
+  // ═══════════════════════════════════════════════════════════
+  bool _parValido(
+    int i,
+    int j,
+    RutaColectivo ruta, {
+    required bool esLoop,
+  }) {
     final inicio = ruta.indiceInicio ?? 0;
     final retorno = ruta.indiceRetorno;
 
     if (i < inicio || j < inicio) return false;
+    if (i == j) return false;
 
+    // Sin retorno configurado
     if (retorno == null) {
+      if (esLoop) {
+        // En loop, cualquier combinación es válida:
+        // el colectivo puede dar la vuelta completa.
+        return true;
+      }
       return i < j;
     }
 
+    // Con retorno configurado: mantener la lógica original
     final iEnIda = i <= retorno;
     final jEnIda = j <= retorno;
 
     if (iEnIda && jEnIda) return i < j;
     if (!iEnIda && !jEnIda) return i < j;
+    if (iEnIda && !jEnIda) return true; // cruza ida → vuelta
+    if (!iEnIda && jEnIda) {
+      // cruza vuelta → ida: solo válido si la ruta es loop
+      return esLoop;
+    }
     return false;
   }
 
+  // ═══════════════════════════════════════════════════════════
+  // CÁLCULO DE SALTOS EN LA RUTA
+  // ═══════════════════════════════════════════════════════════
+  int _calcularSaltos(
+    int i,
+    int j,
+    int totalParadas, {
+    required bool esLoop,
+  }) {
+    if (!esLoop) {
+      return (j - i).abs();
+    }
+    if (j >= i) return j - i;
+    // Dando la vuelta: desde i hasta el final, y desde el inicio hasta j
+    return (totalParadas - i) + j;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // SENTIDO DEL VIAJE
+  // ═══════════════════════════════════════════════════════════
+  String _calcularSentido(int i, int j, {required bool esLoop}) {
+    if (i < j) return 'Hacia el final de la línea';
+    if (esLoop) return 'Dando la vuelta al recorrido';
+    return 'Hacia el inicio de la línea';
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ANÁLISIS DE DESTINO
+  // ═══════════════════════════════════════════════════════════
   Future<void> _analizarDestino(LatLng destino) async {
     if (_miUbicacion == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -188,13 +259,15 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     const Distance dist = Distance();
     final resultados = <Map<String, dynamic>>[];
 
-    const double maxCaminataSubida = 700;
-    const double maxCaminataBajada = 500;
-    const double pesoPorParada = 15;
+    const double maxCaminataSubida = 2000; // ⬆️ aumentado de 700 a 2000
+    const double maxCaminataBajada = 1500; // ⬆️ aumentado de 500 a 1500
+    const double pesoPorParada = 10;       // ⬇️ bajado de 15 a 10
 
     for (var ruta in _rutas) {
       final paradas = ruta.paradas;
       if (paradas.length < 2) continue;
+
+      final esLoop = _esRutaLoop(ruta);
 
       final distOrigen = List<double>.filled(paradas.length, double.infinity);
       final distDestino = List<double>.filled(paradas.length, double.infinity);
@@ -210,14 +283,19 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
       for (int i = 0; i < paradas.length; i++) {
         if (distOrigen[i] > maxCaminataSubida) continue;
-        if (distOrigen[i] >= mejorCosto) continue;
 
         for (int j = 0; j < paradas.length; j++) {
           if (j == i) continue;
           if (distDestino[j] > maxCaminataBajada) continue;
-          if (!_parValido(i, j, ruta)) continue;
+          if (!_parValido(i, j, ruta, esLoop: esLoop)) continue;
 
-          final saltos = (j - i).abs();
+          final saltos = _calcularSaltos(
+            i,
+            j,
+            paradas.length,
+            esLoop: esLoop,
+          );
+
           final costo =
               distOrigen[i] + distDestino[j] + saltos * pesoPorParada;
 
@@ -232,6 +310,12 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       if (mejorSubida != -1 && mejorBajada != -1) {
         final paradaSubida = paradas[mejorSubida];
         final paradaBajada = paradas[mejorBajada];
+        final saltos = _calcularSaltos(
+          mejorSubida,
+          mejorBajada,
+          paradas.length,
+          esLoop: esLoop,
+        );
 
         resultados.add({
           'ruta': ruta,
@@ -239,10 +323,12 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           'distanciaSubida': distOrigen[mejorSubida],
           'paradaBajada': paradaBajada,
           'distanciaBajada': distDestino[mejorBajada],
-          'paradasRecorrido': (mejorBajada - mejorSubida).abs(),
-          'sentido': mejorBajada > mejorSubida
-              ? 'Hacia el final de la línea'
-              : 'Hacia el inicio de la línea',
+          'paradasRecorrido': saltos,
+          'sentido': _calcularSentido(
+            mejorSubida,
+            mejorBajada,
+            esLoop: esLoop,
+          ),
         });
 
         if (!_paradasCercanasAlDestino.contains(paradaBajada)) {
@@ -272,7 +358,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('No hay colectivos que te sirvan para ese viaje'),
+          content: Text(
+            'No hay colectivos que te sirvan para ese viaje.\n'
+            'Las paradas más cercanas están a más de 2 km.',
+          ),
         ),
       );
     }
@@ -453,9 +542,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     });
   }
 
-  // Botón circular que mueve la cámara a una parada concreta.
-  // El Tooltip envuelve al Material para que el long-press se detecte
-  // sobre todo el botón, no solo sobre el icono.
   Widget _botonZoomParada({
     required IconData icon,
     required Color color,
@@ -508,6 +594,221 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     return partesA.length.compareTo(partesB.length);
   }
 
+  Widget _buildMapaStack() {
+    return Stack(
+      children: [
+        RutaMap(
+          key: _mapKey,
+          mostrarRutas: true,
+          mostrarColectivos: false,
+          mostrarEventos: false,
+          mostrarLugares: false,
+          puntos: _puntos,
+          rutas:
+              _rutaSeleccionada == null ? const [] : [_rutaSeleccionada!],
+          destinoSeleccionado: _destinoTocado,
+          paradasCercanas: _paradasCercanasAlDestino,
+          paradaSubida: _paradaSubida,
+          paradaBajada: _paradaBajada,
+          modoAgregarPunto: false,
+        ),
+        if (_calculandoRuta)
+          const Center(
+            child: CircularProgressIndicator(
+              color: Color(0xFFFF7F6C),
+            ),
+          ),
+        if (_modoMira)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.add,
+                      size: 40,
+                      color: Colors.blueAccent,
+                      shadows: [
+                        Shadow(
+                          color: Colors.white,
+                          blurRadius: 4,
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        'Elegí tu destino',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (!_modoMira && _destinoTocado == null && !_calculandoRuta)
+          Positioned(
+            bottom: 16,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: ElevatedButton.icon(
+                onPressed: () => setState(() => _modoMira = true),
+                icon: const Icon(Icons.gps_fixed, size: 18),
+                label: const Text('¿A dónde querés ir?'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF7F6C),
+                  foregroundColor: const Color(0xFF131622),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  elevation: 4,
+                ),
+              ),
+            ),
+          ),
+        if (!_modoMira &&
+            _destinoTocado != null &&
+            _resultadosRutas.isNotEmpty)
+          Positioned(
+            bottom: 16,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () =>
+                        _mostrarPanelResultados(_resultadosRutas),
+                    icon: const Icon(Icons.list, size: 18),
+                    label: Text(
+                      'Ver ${_resultadosRutas.length} '
+                      'línea${_resultadosRutas.length == 1 ? "" : "s"}',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E2235),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      elevation: 4,
+                    ),
+                  ),
+                  if (_rutaSeleccionada != null &&
+                      _paradaSubida != null &&
+                      _paradaBajada != null) ...[
+                    const SizedBox(width: 8),
+                    _botonZoomParada(
+                      icon: Icons.directions_walk,
+                      color: Colors.greenAccent,
+                      tooltip: 'Ir a la parada de subida',
+                      parada: _paradaSubida!,
+                    ),
+                    const SizedBox(width: 8),
+                    _botonZoomParada(
+                      icon: Icons.flag,
+                      color: Colors.orangeAccent,
+                      tooltip: 'Ir a la parada de bajada',
+                      parada: _paradaBajada!,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        if (_modoMira)
+          Positioned(
+            bottom: 16,
+            left: 0,
+            right: 0,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ElevatedButton(
+                  onPressed: () => setState(() => _modoMira = false),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.grey[800],
+                  ),
+                  child: const Text(
+                    'Cancelar',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: () {
+                    final centro = _mapKey.currentState?.getCentroActual();
+                    if (centro != null) _analizarDestino(centro);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                  ),
+                  child: const Text(
+                    'Confirmar',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (!_modoMira)
+          Positioned(
+            bottom: 12,
+            right: 12,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  onTap: _toggleMapaMaximizado,
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: const Color(0xFF1E2235),
+                    child: Icon(
+                      _mapaMaximizado
+                          ? Icons.close_fullscreen
+                          : Icons.open_in_full,
+                      size: 16,
+                      color: const Color(0xFFFF7F6C),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () {
+                    _obtenerUbicacionActual();
+                    _mapKey.currentState?.centrarEnMiUbicacion();
+                  },
+                  child: const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Color(0xFFFF7F6C),
+                    child: Icon(
+                      Icons.my_location,
+                      size: 16,
+                      color: Color(0xFF131622),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtro = lineaSeleccionada == 'Urbano' ? 'urbano' : 'santa_ana';
@@ -515,6 +816,31 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
         .where((r) => r.categoriaRuta == filtro)
         .toList()
       ..sort((a, b) => _compararNatural(a.nombre, b.nombre));
+
+    if (_mapaMaximizado) {
+      return Scaffold(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF161925),
+          elevation: 0,
+          title: const Text(
+            'Colectivos y rutas',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          actions: [
+            if (_destinoTocado != null || _rutaSeleccionada != null)
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: _limpiarSeleccion,
+              ),
+          ],
+        ),
+        body: ClipRRect(
+          borderRadius: BorderRadius.zero,
+          child: _buildMapaStack(),
+        ),
+        bottomNavigationBar: _buildBottomNav(context, 1),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -543,207 +869,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Stack(
-                children: [
-                  RutaMap(
-                    key: _mapKey,
-                    mostrarRutas: true,
-                    mostrarColectivos: false,
-                    mostrarEventos: false,
-                    mostrarLugares: false,
-                    puntos: _puntos,
-                    rutas: _rutaSeleccionada == null
-                        ? const []
-                        : [_rutaSeleccionada!],
-                    destinoSeleccionado: _destinoTocado,
-                    paradasCercanas: _paradasCercanasAlDestino,
-                    paradaSubida: _paradaSubida,
-                    paradaBajada: _paradaBajada,
-                    modoAgregarPunto: false,
-                  ),
-                  if (_calculandoRuta)
-                    const Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xFFFF7F6C),
-                      ),
-                    ),
-                  if (_modoMira)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.add,
-                                size: 40,
-                                color: Colors.blueAccent,
-                                shadows: [
-                                  Shadow(
-                                    color: Colors.white,
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'Elegí tu destino',
-                                  style: TextStyle(
-                                    color: Colors.black,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  // Botón "¿A dónde querés ir?"
-                  if (!_modoMira &&
-                      _destinoTocado == null &&
-                      !_calculandoRuta)
-                    Positioned(
-                      bottom: 16,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: ElevatedButton.icon(
-                          onPressed: () => setState(() => _modoMira = true),
-                          icon: const Icon(Icons.gps_fixed, size: 18),
-                          label: const Text('¿A dónde querés ir?'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF7F6C),
-                            foregroundColor: const Color(0xFF131622),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            elevation: 4,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // "Ver N líneas" + botones de zoom a subida/bajada
-                  if (!_modoMira &&
-                      _destinoTocado != null &&
-                      _resultadosRutas.isNotEmpty)
-                    Positioned(
-                      bottom: 16,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ElevatedButton.icon(
-                              onPressed: () =>
-                                  _mostrarPanelResultados(_resultadosRutas),
-                              icon: const Icon(Icons.list, size: 18),
-                              label: Text(
-                                'Ver ${_resultadosRutas.length} '
-                                'línea${_resultadosRutas.length == 1 ? "" : "s"}',
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF1E2235),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                elevation: 4,
-                              ),
-                            ),
-                            if (_rutaSeleccionada != null &&
-                                _paradaSubida != null &&
-                                _paradaBajada != null) ...[
-                              const SizedBox(width: 8),
-                              _botonZoomParada(
-                                icon: Icons.directions_walk,
-                                color: Colors.greenAccent,
-                                tooltip: 'Ir a la parada de subida',
-                                parada: _paradaSubida!,
-                              ),
-                              const SizedBox(width: 8),
-                              _botonZoomParada(
-                                icon: Icons.flag,
-                                color: Colors.orangeAccent,
-                                tooltip: 'Ir a la parada de bajada',
-                                parada: _paradaBajada!,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  if (_modoMira)
-                    Positioned(
-                      bottom: 16,
-                      left: 0,
-                      right: 0,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ElevatedButton(
-                            onPressed: () =>
-                                setState(() => _modoMira = false),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.grey[800],
-                            ),
-                            child: const Text(
-                              'Cancelar',
-                              style: TextStyle(color: Colors.white),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          ElevatedButton(
-                            onPressed: () {
-                              final centro =
-                                  _mapKey.currentState?.getCentroActual();
-                              if (centro != null) _analizarDestino(centro);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.green,
-                            ),
-                            child: const Text(
-                              'Confirmar',
-                              style: TextStyle(color: Colors.white),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (!_modoMira)
-                    Positioned(
-                      bottom: 12,
-                      right: 12,
-                      child: GestureDetector(
-                        onTap: () {
-                          _obtenerUbicacionActual();
-                          _mapKey.currentState?.centrarEnMiUbicacion();
-                        },
-                        child: const CircleAvatar(
-                          radius: 16,
-                          backgroundColor: Color(0xFFFF7F6C),
-                          child: Icon(
-                            Icons.my_location,
-                            size: 16,
-                            color: Color(0xFF131622),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              child: _buildMapaStack(),
             ),
           ),
           const SizedBox(height: 16),
