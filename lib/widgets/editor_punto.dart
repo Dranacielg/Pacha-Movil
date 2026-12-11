@@ -1,8 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import '../map_data.dart';
-import '../map_storage.dart';
 
 class EditorPunto {
   // ═══ EDITOR DE EVENTO ═══
@@ -21,11 +18,12 @@ class EditorPunto {
     );
   }
 
-  // ═══ EDITOR DE LUGAR ═══
+  // ═══ EDITOR DE LUGAR (categorías como parámetro) ═══
   static Future<PuntoInteres?> editarLugar(
     BuildContext context,
-    PuntoInteres lugar,
-  ) {
+    PuntoInteres lugar, {
+    required List<CategoriaLugar> categorias,
+  }) {
     return showModalBottomSheet<PuntoInteres>(
       context: context,
       isScrollControlled: true,
@@ -35,14 +33,14 @@ class EditorPunto {
       ),
       builder: (_) => _EditorLugarSheet(
         lugar: lugar,
-        storage: MapStorage(),   // ⬅️ NUEVO: el sheet se suscribe solo
+        categorias: categorias,
       ),
     );
   }
 }
 
 // ═══════════════════════════════════════════════════════════
-// EDITOR DE EVENTO (sin cambios respecto a la versión anterior)
+// EDITOR DE EVENTO (sin cambios)
 // ═══════════════════════════════════════════════════════════
 class _EditorEventoSheet extends StatefulWidget {
   final PuntoInteres evento;
@@ -203,15 +201,15 @@ class _EditorEventoSheetState extends State<_EditorEventoSheet> {
 }
 
 // ═══════════════════════════════════════════════════════════
-// EDITOR DE LUGAR — con dropdown DINÁMICO de categorías
+// EDITOR DE LUGAR (sin stream, categorías como parámetro)
 // ═══════════════════════════════════════════════════════════
 class _EditorLugarSheet extends StatefulWidget {
   final PuntoInteres lugar;
-  final MapStorage storage;
+  final List<CategoriaLugar> categorias;
 
   const _EditorLugarSheet({
     required this.lugar,
-    required this.storage,
+    required this.categorias,
   });
 
   @override
@@ -225,15 +223,11 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
   late List<HorarioAtencion> _horarios;
   late List<Resena> _resenas;
 
-  // ⬇️ NUEVO: stream de categorías
-  List<CategoriaLugar> _categorias = [];
-  StreamSubscription? _subCategorias;
-
-  // Fallback para que el dropdown tenga algo mientras carga
   List<CategoriaLugar> get _categoriasParaUI =>
-      _categorias.isNotEmpty ? _categorias : CategoriasDefault.lista;
+      widget.categorias.isNotEmpty
+          ? widget.categorias
+          : CategoriasDefault.lista;
 
-  // ¿La categoría actual del lugar existe en la colección?
   bool get _categoriaActualExiste =>
       _categoriasParaUI.any((c) => c.id == _categoriaLugar);
 
@@ -247,23 +241,10 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
         : widget.lugar.categoriaLugar;
     _horarios = List.from(widget.lugar.horarios);
     _resenas = List.from(widget.lugar.resenas);
-
-    // Inicializar default si hace falta y suscribirse al stream
-    widget.storage.inicializarCategoriasDefault();
-    _subCategorias = widget.storage.streamCategorias().listen(
-      (data) {
-        if (!mounted) return;
-        setState(() => _categorias = data);
-      },
-      onError: (e) {
-        debugPrint('Error streamCategorias en editor: $e');
-      },
-    );
   }
 
   @override
   void dispose() {
-    _subCategorias?.cancel();
     _nombreCtrl.dispose();
     _descCtrl.dispose();
     super.dispose();
@@ -294,9 +275,8 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // Construimos los items del dropdown.
-    // Si la categoría actual no existe, la agregamos como "fantasma"
-    // al inicio para que el dropdown no crashee.
+    // Construir items del dropdown. Si la categoría del lugar no está en la
+    // lista (porque fue eliminada), agregar un item "fantasma" al principio.
     final items = <DropdownMenuItem<String>>[];
     if (!_categoriaActualExiste && _categoriaLugar.isNotEmpty) {
       items.add(
@@ -349,6 +329,10 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
       );
     }
 
+    // Si el valor actual no está en items, el dropdown tiraría assert.
+    final valorSeguro =
+        items.any((it) => it.value == _categoriaLugar) ? _categoriaLugar : null;
+
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -394,10 +378,8 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
               decoration: const InputDecoration(labelText: 'Descripción'),
             ),
             const SizedBox(height: 16),
-
-            // ⬇️ CAMBIO: dropdown DINÁMICO de categorías
             DropdownButtonFormField<String>(
-              initialValue: _categoriaLugar,
+              initialValue: valorSeguro,
               dropdownColor: const Color(0xFF1E2235),
               style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(labelText: 'Tipo de lugar'),
@@ -407,8 +389,6 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
                 setState(() => _categoriaLugar = v);
               },
             ),
-
-            // ⬇️ NUEVO: aviso si la categoría original fue eliminada
             if (!_categoriaActualExiste && _categoriaLugar.isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
@@ -444,7 +424,6 @@ class _EditorLugarSheetState extends State<_EditorLugarSheet> {
                 ),
               ),
             ],
-
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

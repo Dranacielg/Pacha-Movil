@@ -27,6 +27,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
   final MapStorage _storage = MapStorage();
   final GlobalKey<RutaMapState> _mapKey = GlobalKey<RutaMapState>();
+  final TextEditingController _busquedaCtrl = TextEditingController();
 
   List<PuntoInteres> _puntos = [];
   List<RutaColectivo> _rutas = [];
@@ -123,11 +124,45 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
   void dispose() {
     _subPuntos?.cancel();
     _subRutas?.cancel();
+    _busquedaCtrl.dispose();
     super.dispose();
   }
 
   void _toggleMapaMaximizado() {
     setState(() => _mapaMaximizado = !_mapaMaximizado);
+  }
+
+  // ⬇️ NUEVO: ir al menú principal limpiando el stack
+  void _irAlMenu() {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      '/menu',
+      (route) => false,
+    );
+  }
+
+  // ⬇️ NUEVO: manejar el back del sistema
+  void _manejarBack(bool didPop, dynamic result) {
+    if (didPop) return;
+
+    // 1. Si está maximizado, des-maximizar.
+    if (_mapaMaximizado) {
+      setState(() => _mapaMaximizado = false);
+      return;
+    }
+
+    // 2. Si está en modo mira, salir.
+    if (_modoMira) {
+      setState(() => _modoMira = false);
+      return;
+    }
+
+    // 3. Si hay ruta seleccionada o destino tocado, limpiar.
+    if (_rutaSeleccionada != null || _destinoTocado != null) {
+      _limpiarSeleccion();
+      return;
+    }
+
+    // 4. Si no hay nada, no hacer nada.
   }
 
   Future<void> _obtenerUbicacionActual() async {
@@ -155,8 +190,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
   // ═══════════════════════════════════════════════════════════
   // DETECCIÓN DE LOOP
   // ═══════════════════════════════════════════════════════════
-  // Una ruta es "loop" si la primera y la última parada están a menos
-  // de 100m. Es decir, el colectivo sale y vuelve al mismo punto.
   bool _esRutaLoop(RutaColectivo ruta) {
     if (ruta.paradas.length < 3) return false;
     const Distance d = Distance();
@@ -183,59 +216,38 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     if (i < inicio || j < inicio) return false;
     if (i == j) return false;
 
-    // Sin retorno configurado
     if (retorno == null) {
-      if (esLoop) {
-        // En loop, cualquier combinación es válida:
-        // el colectivo puede dar la vuelta completa.
-        return true;
-      }
+      if (esLoop) return true;
       return i < j;
     }
 
-    // Con retorno configurado: mantener la lógica original
     final iEnIda = i <= retorno;
     final jEnIda = j <= retorno;
 
     if (iEnIda && jEnIda) return i < j;
     if (!iEnIda && !jEnIda) return i < j;
-    if (iEnIda && !jEnIda) return true; // cruza ida → vuelta
-    if (!iEnIda && jEnIda) {
-      // cruza vuelta → ida: solo válido si la ruta es loop
-      return esLoop;
-    }
+    if (iEnIda && !jEnIda) return true;
+    if (!iEnIda && jEnIda) return esLoop;
     return false;
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // CÁLCULO DE SALTOS EN LA RUTA
-  // ═══════════════════════════════════════════════════════════
   int _calcularSaltos(
     int i,
     int j,
     int totalParadas, {
     required bool esLoop,
   }) {
-    if (!esLoop) {
-      return (j - i).abs();
-    }
+    if (!esLoop) return (j - i).abs();
     if (j >= i) return j - i;
-    // Dando la vuelta: desde i hasta el final, y desde el inicio hasta j
     return (totalParadas - i) + j;
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // SENTIDO DEL VIAJE
-  // ═══════════════════════════════════════════════════════════
   String _calcularSentido(int i, int j, {required bool esLoop}) {
     if (i < j) return 'Hacia el final de la línea';
     if (esLoop) return 'Dando la vuelta al recorrido';
     return 'Hacia el inicio de la línea';
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // ANÁLISIS DE DESTINO
-  // ═══════════════════════════════════════════════════════════
   Future<void> _analizarDestino(LatLng destino) async {
     if (_miUbicacion == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -259,9 +271,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     const Distance dist = Distance();
     final resultados = <Map<String, dynamic>>[];
 
-    const double maxCaminataSubida = 2000; // ⬆️ aumentado de 700 a 2000
-    const double maxCaminataBajada = 1500; // ⬆️ aumentado de 500 a 1500
-    const double pesoPorParada = 10;       // ⬇️ bajado de 15 a 10
+    const double maxCaminataSubida = 2000;
+    const double maxCaminataBajada = 1500;
+    const double pesoPorParada = 10;
 
     for (var ruta in _rutas) {
       final paradas = ruta.paradas;
@@ -809,55 +821,133 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     );
   }
 
+  // ⬇️ NUEVO: barra de búsqueda por nombre o empresa
+  Widget _buildBuscador() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: TextField(
+        controller: _busquedaCtrl,
+        onChanged: (_) => setState(() {}),
+        style: const TextStyle(color: Colors.white, fontSize: 13),
+        decoration: InputDecoration(
+          hintText: 'Buscar línea o empresa...',
+          hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+          prefixIcon: const Icon(Icons.search, color: Colors.white38, size: 18),
+          suffixIcon: _busquedaCtrl.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear, color: Colors.white38, size: 18),
+                  onPressed: () {
+                    _busquedaCtrl.clear();
+                    setState(() {});
+                  },
+                )
+              : null,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          fillColor: const Color(0xFF1E2235),
+          filled: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: const BorderSide(color: Colors.white10),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: const BorderSide(color: Color(0xFFFF7F6C)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ⬇️ NUEVO: AppBar con casita en vez de back arrow
+  PreferredSizeWidget _buildAppBar({required bool maximizado}) {
+    return AppBar(
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Material(
+          color: const Color(0xFF1E2235).withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _irAlMenu,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFFFF7F6C),
+                  width: 1,
+                ),
+              ),
+              child: const Icon(
+                Icons.home,
+                color: Color(0xFFFF7F6C),
+                size: 18,
+              ),
+            ),
+          ),
+        ),
+      ),
+      title: const Text(
+        'Colectivos y rutas',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+      ),
+      backgroundColor:
+          maximizado ? const Color(0xFF161925) : Colors.transparent,
+      elevation: 0,
+      foregroundColor: Colors.white,
+      actions: [
+        if (_destinoTocado != null || _rutaSeleccionada != null)
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.white),
+            onPressed: _limpiarSeleccion,
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // ⬇️ NUEVO: PopScope intercepta el back del sistema
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _manejarBack,
+      child: _mapaMaximizado ? _buildMaximizado() : _buildNormal(),
+    );
+  }
+
+  Widget _buildMaximizado() {
+    return Scaffold(
+      appBar: _buildAppBar(maximizado: true),
+      body: ClipRRect(
+        borderRadius: BorderRadius.zero,
+        child: _buildMapaStack(),
+      ),
+      bottomNavigationBar: _buildBottomNav(context, 1),
+    );
+  }
+
+  Widget _buildNormal() {
     final filtro = lineaSeleccionada == 'Urbano' ? 'urbano' : 'santa_ana';
+    final query = _busquedaCtrl.text.trim().toLowerCase();
     final rutasDeLaPestana = _rutas
         .where((r) => r.categoriaRuta == filtro)
+        .where(
+          (r) =>
+              query.isEmpty ||
+              r.nombre.toLowerCase().contains(query) ||
+              r.empresa.toLowerCase().contains(query),
+        )
         .toList()
       ..sort((a, b) => _compararNatural(a.nombre, b.nombre));
 
-    if (_mapaMaximizado) {
-      return Scaffold(
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF161925),
-          elevation: 0,
-          title: const Text(
-            'Colectivos y rutas',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          actions: [
-            if (_destinoTocado != null || _rutaSeleccionada != null)
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
-                onPressed: _limpiarSeleccion,
-              ),
-          ],
-        ),
-        body: ClipRRect(
-          borderRadius: BorderRadius.zero,
-          child: _buildMapaStack(),
-        ),
-        bottomNavigationBar: _buildBottomNav(context, 1),
-      );
-    }
-
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Colectivos y rutas',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        actions: [
-          if (_destinoTocado != null || _rutaSeleccionada != null)
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: _limpiarSeleccion,
-            ),
-        ],
-      ),
+      appBar: _buildAppBar(maximizado: false),
       body: Column(
         children: [
           Container(
@@ -873,6 +963,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             ),
           ),
           const SizedBox(height: 16),
+
+          // Toggle Urbano / Santa Ana
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Container(
@@ -888,6 +980,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                       onTap: () {
                         setState(() {
                           lineaSeleccionada = 'Urbano';
+                          _busquedaCtrl.clear();
                         });
                         _limpiarSeleccion();
                       },
@@ -916,6 +1009,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                       onTap: () {
                         setState(() {
                           lineaSeleccionada = 'Santa Ana';
+                          _busquedaCtrl.clear();
                         });
                         _limpiarSeleccion();
                       },
@@ -944,12 +1038,20 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             ),
           ),
           const SizedBox(height: 10),
+
+          // ⬇️ NUEVO: barra de búsqueda entre toggle y lista
+          _buildBuscador(),
+          const SizedBox(height: 10),
+
           Expanded(
             child: rutasDeLaPestana.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
-                      'No hay líneas guardadas',
-                      style: TextStyle(color: Colors.white38),
+                      _busquedaCtrl.text.trim().isNotEmpty
+                          ? 'No hay líneas que coincidan con "${_busquedaCtrl.text.trim()}"'
+                          : 'No hay líneas guardadas',
+                      style: const TextStyle(color: Colors.white38),
+                      textAlign: TextAlign.center,
                     ),
                   )
                 : ListView.builder(

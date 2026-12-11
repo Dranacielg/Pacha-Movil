@@ -27,13 +27,34 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     return 'vecino';
   }
 
-  // ⬇️ NUEVO: getter para saber si el usuario logueado es el admin
+  // ⬇️ NUEVO: saludo dinámico según la hora
+  String get _saludo {
+    final h = DateTime.now().hour;
+    if (h >= 6 && h < 12) return 'Buen día';
+    if (h >= 12 && h < 19) return 'Buenas tardes';
+    return 'Buenas noches';
+  }
+
   bool get _esAdmin =>
       FirebaseAuth.instance.currentUser?.email == 'admin@pacha.com';
 
-  // Navegación por bottom nav: usamos pushReplacementNamed para no acumular
-  // instancias de MenuPrincipal en el stack. Los cards sí usan pushNamed
-  // para que el botón "atrás" del celular vuelva al menú.
+  // ⬇️ NUEVO: manejar selección del menú de 3 líneas
+  Future<void> _onMenuSelected(String value) async {
+    switch (value) {
+      case 'perfil':
+        await _mostrarEditarPerfil();
+        break;
+      case 'admin':
+        Navigator.pushReplacementNamed(context, '/mapa');
+        break;
+      case 'salir':
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, '/login');
+        break;
+    }
+  }
+
   void _onItemTapped(int index) {
     switch (index) {
       case 1:
@@ -45,7 +66,6 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
       case 3:
         Navigator.pushReplacementNamed(context, '/lugares');
         break;
-      // index == 0 es esta misma pantalla: no hacemos nada.
     }
   }
 
@@ -392,7 +412,7 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ═══ HEADER ═══
+              // ═══ HEADER: saludo + menú de 3 líneas ═══
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -400,9 +420,9 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Hola,',
-                          style: TextStyle(
+                        Text(
+                          '$_saludo,',
+                          style: const TextStyle(
                             fontSize: 14,
                             color: Colors.white54,
                           ),
@@ -419,104 +439,83 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                       ],
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await FirebaseAuth.instance.signOut();
-                      if (!context.mounted) return;
-                      Navigator.pushReplacementNamed(context, '/login');
-                    },
+                  // ⬇️ NUEVO: menú hamburguesa
+                  PopupMenuButton<String>(
                     icon: const Icon(
-                      Icons.logout,
-                      size: 16,
-                      color: Color(0xFFFF7F6C),
-                    ),
-                    label: const Text(
-                      'Salir',
-                      style: TextStyle(
-                        color: Color(0xFFFF7F6C),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // ⬇️ CAMBIO: botones "Editar usuario" y "Panel Admin" en una Row
-              Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: _mostrarEditarPerfil,
-                    icon: const Icon(
-                      Icons.edit,
-                      size: 14,
+                      Icons.menu,
                       color: Colors.white70,
+                      size: 26,
                     ),
-                    label: const Text(
-                      'Editar usuario',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
+                    tooltip: 'Opciones',
+                    color: const Color(0xFF1E2235),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                    onSelected: _onMenuSelected,
+                    itemBuilder: (context) => [
+                      const PopupMenuItem<String>(
+                        value: 'perfil',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.edit,
+                              size: 16,
+                              color: Colors.white70,
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Editar perfil',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      backgroundColor: const Color(0xFF1E2235),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                      if (_esAdmin)
+                        const PopupMenuItem<String>(
+                          value: 'admin',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.admin_panel_settings,
+                                size: 16,
+                                color: Color(0xFFFF7F6C),
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Panel Admin',
+                                style: TextStyle(
+                                  color: Color(0xFFFF7F6C),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const PopupMenuItem<String>(
+                        value: 'salir',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.logout,
+                              size: 16,
+                              color: Color(0xFFFF7F6C),
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Cerrar sesión',
+                              style: TextStyle(
+                                color: Color(0xFFFF7F6C),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  // Solo visible para el admin
-                  if (_esAdmin) ...[
-                    const SizedBox(width: 8),
-                    TextButton.icon(
-                      onPressed: () => Navigator.pushReplacementNamed(
-                        context,
-                        '/mapa',
-                      ),
-                      icon: const Icon(
-                        Icons.admin_panel_settings,
-                        size: 14,
-                        color: Color(0xFFFF7F6C),
-                      ),
-                      label: const Text(
-                        'Panel Admin',
-                        style: TextStyle(
-                          color: Color(0xFFFF7F6C),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: const Color(0xFF1E2235),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
               const SizedBox(height: 20),

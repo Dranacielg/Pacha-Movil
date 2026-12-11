@@ -18,6 +18,7 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   final GlobalKey<RutaMapState> _mapKey = GlobalKey<RutaMapState>();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final MapStorage _storage = MapStorage();
 
   List<PuntoInteres> _puntos = [];
@@ -309,7 +310,11 @@ class _MapScreenState extends State<MapScreen> {
     if (p.categoria == 'evento') {
       editado = await EditorPunto.editarEvento(context, p);
     } else {
-      editado = await EditorPunto.editarLugar(context, p);
+      editado = await EditorPunto.editarLugar(
+        context,
+        p,
+        categorias: _categoriasParaUI,
+      );
     }
     if (editado == null || !mounted) return;
     await _storage.actualizarPunto(editado);
@@ -457,7 +462,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  // ⬇️ NUEVO: abrir el sheet de categorías
   Future<void> _mostrarCategoriasSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -698,6 +702,204 @@ class _MapScreenState extends State<MapScreen> {
     });
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // DRAWER (menú hamburguesa)
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildDrawer() {
+    final puntoSel = _puntoSeleccionado;
+    final rutaSel = _rutaSeleccionada;
+    return Drawer(
+      backgroundColor: const Color(0xFF161925),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF7F6C).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.map,
+                      color: Color(0xFFFF7F6C),
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mapa',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Filtros y opciones',
+                        style: TextStyle(
+                          color: Colors.white38,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Divider(color: Colors.white10, height: 1),
+
+            // Sección filtros
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+              child: Text(
+                'FILTROS',
+                style: TextStyle(
+                  color: Colors.white38,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ),
+
+            if (_haySeleccion)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF7F6C).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        color: Color(0xFFFF7F6C),
+                        size: 16,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Los filtros no se aplican mientras hay una selección activa',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            _drawerFilterToggle(
+              'Rutas',
+              Icons.alt_route,
+              Colors.amber,
+              _mostrarRutas,
+              (v) => setState(() => _mostrarRutas = v),
+            ),
+            _drawerFilterToggle(
+              'Lugares',
+              Icons.place,
+              Colors.blueAccent,
+              _mostrarLugares,
+              (v) => setState(() => _mostrarLugares = v),
+            ),
+            _drawerFilterToggle(
+              'Eventos',
+              Icons.event,
+              Colors.pinkAccent,
+              _mostrarEventos,
+              (v) => setState(() => _mostrarEventos = v),
+            ),
+
+            const Spacer(),
+            const Divider(color: Colors.white10, height: 1),
+
+            // Menú principal
+            ListTile(
+              leading: const Icon(
+                Icons.home,
+                color: Color(0xFFFF7F6C),
+                size: 22,
+              ),
+              title: const Text(
+                'Menú principal',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushReplacementNamed(context, '/menu');
+              },
+            ),
+
+            // Salir
+            ListTile(
+              leading: const Icon(
+                Icons.logout,
+                color: Color(0xFFFF7F6C),
+                size: 22,
+              ),
+              title: const Text(
+                'Cerrar sesión',
+                style: TextStyle(
+                  color: Color(0xFFFF7F6C),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              onTap: () async {
+                Navigator.pop(context);
+                await FirebaseAuth.instance.signOut();
+                if (!mounted) return;
+                Navigator.pushReplacementNamed(context, '/login');
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _drawerFilterToggle(
+    String label,
+    IconData icon,
+    Color color,
+    bool value,
+    void Function(bool) onChanged,
+  ) {
+    return SwitchListTile(
+      secondary: Icon(icon, color: color, size: 22),
+      title: Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontSize: 14),
+      ),
+      value: value,
+      activeThumbColor: color,
+      activeTrackColor: color.withValues(alpha: 0.5),
+      onChanged: onChanged,
+      dense: true,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.of(context).size.height;
@@ -726,35 +928,14 @@ class _MapScreenState extends State<MapScreen> {
         haySeleccion ? rutaSel != null : _mostrarRutas;
 
     return Scaffold(
+      key: _scaffoldKey,
       extendBodyBehindAppBar: true,
+      drawer: _buildDrawer(),
       appBar: AppBar(
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: Material(
-            color: const Color(0xFF1E2235).withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(20),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () =>
-                  Navigator.pushReplacementNamed(context, '/menu'),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: const Color(0xFFFF7F6C),
-                    width: 1,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.home,
-                  color: Color(0xFFFF7F6C),
-                  size: 18,
-                ),
-              ),
-            ),
-          ),
+        leading: IconButton(
+          icon: const Icon(Icons.menu, color: Colors.white),
+          tooltip: 'Menú',
+          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
         title: const Text(
           'Mapa',
@@ -763,57 +944,6 @@ class _MapScreenState extends State<MapScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Colors.white,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Center(
-              child: Material(
-                color: const Color(0xFF1E2235).withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(20),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () async {
-                    await FirebaseAuth.instance.signOut();
-                    if (!context.mounted) return;
-                    Navigator.pushReplacementNamed(context, '/login');
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: const Color(0xFFFF7F6C),
-                        width: 1,
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.logout,
-                          color: Color(0xFFFF7F6C),
-                          size: 16,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Salir',
-                          style: TextStyle(
-                            color: Color(0xFFFF7F6C),
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
       body: Stack(
         children: [
@@ -837,38 +967,16 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
 
-          Positioned(
-            top: MediaQuery.of(context).padding.top + kToolbarHeight,
-            left: 0,
-            right: 0,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          // Chip de selección activa (solo cuando hay una)
+          if (haySeleccion)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+              left: 16,
+              right: 16,
               child: Row(
                 children: [
-                  _chip(
-                    'Rutas',
-                    _mostrarRutas,
-                    (v) => setState(() => _mostrarRutas = v),
-                    Colors.amber,
-                  ),
-                  const SizedBox(width: 8),
-                  _chip(
-                    'Lugares',
-                    _mostrarLugares,
-                    (v) => setState(() => _mostrarLugares = v),
-                    Colors.blueAccent,
-                  ),
-                  const SizedBox(width: 8),
-                  _chip(
-                    'Eventos',
-                    _mostrarEventos,
-                    (v) => setState(() => _mostrarEventos = v),
-                    Colors.pinkAccent,
-                  ),
-                  if (haySeleccion) ...[
-                    const SizedBox(width: 8),
-                    InputChip(
+                  Flexible(
+                    child: InputChip(
                       avatar: const Icon(
                         Icons.filter_center_focus,
                         size: 16,
@@ -894,11 +1002,10 @@ class _MapScreenState extends State<MapScreen> {
                       onDeleted: _limpiarSeleccion,
                       onPressed: _limpiarSeleccion,
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
-          ),
 
           if (_modoAgregarRuta || _modoAgregarPunto)
             Positioned.fill(
@@ -1094,7 +1201,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  // ⬇️ CAMBIO: vuelve a 3 tabs
   Widget _buildPanelTabs() {
     return DefaultTabController(
       length: 3,
@@ -1140,7 +1246,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  // ⬇️ CAMBIO: agrega el botón "Gestionar categorías"
   Widget _buildTabLugares() {
     final lugares = _puntos.where((p) => p.categoria == 'lugar').toList();
     return _tabLayout(
@@ -1193,7 +1298,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  // ⬇️ CAMBIO: agrega headerExtra opcional
   Widget _tabLayout<T>({
     required String ayuda,
     required List<T> items,
@@ -1683,38 +1787,10 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
-
-  Widget _chip(
-    String label,
-    bool value,
-    Function(bool) onChanged,
-    Color activeColor,
-  ) {
-    return FilterChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          color: value ? Colors.black : Colors.white70,
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      selected: value,
-      selectedColor: activeColor,
-      backgroundColor: const Color(0xFF161925).withValues(alpha: 0.9),
-      checkmarkColor: Colors.black,
-      onSelected: onChanged,
-      elevation: 3,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Colors.white24),
-      ),
-    );
-  }
 }
 
 // ═══════════════════════════════════════════════════════════════
-// NUEVO: SHEET DE CATEGORÍAS (autocontenido)
+// SHEET DE CATEGORÍAS
 // ═══════════════════════════════════════════════════════════════
 class _CategoriasSheet extends StatefulWidget {
   final MapStorage storage;
@@ -1900,7 +1976,6 @@ class _CategoriasSheetState extends State<_CategoriasSheet> {
         top: false,
         child: Column(
           children: [
-            // Handle
             Container(
               margin: const EdgeInsets.only(top: 10, bottom: 6),
               width: 40,
@@ -1910,7 +1985,6 @@ class _CategoriasSheetState extends State<_CategoriasSheet> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            // Header
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -1938,7 +2012,6 @@ class _CategoriasSheetState extends State<_CategoriasSheet> {
                 ],
               ),
             ),
-            // Banner de ayuda
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Container(
@@ -1974,7 +2047,6 @@ class _CategoriasSheetState extends State<_CategoriasSheet> {
               ),
             ),
             const Divider(color: Colors.white10, height: 1),
-            // Lista
             Expanded(
               child: _categorias.isEmpty
                   ? const Center(
@@ -1989,7 +2061,6 @@ class _CategoriasSheetState extends State<_CategoriasSheet> {
                       itemBuilder: (_, i) => _itemCategoria(_categorias[i]),
                     ),
             ),
-            // Footer
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
@@ -2139,7 +2210,7 @@ class _CategoriasSheetState extends State<_CategoriasSheet> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// RESTO DE DIÁLOGOS Y SHEETS (SIN CAMBIOS)
+// DIÁLOGOS Y SHEETS
 // ═══════════════════════════════════════════════════════════════
 class _EditarRutaDialog extends StatefulWidget {
   final RutaColectivo ruta;

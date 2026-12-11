@@ -34,7 +34,6 @@ class _EventosScreenState extends State<EventosScreen> {
   String _filtroFecha = 'todos';
   LatLng? _miUbicacion;
 
-  // ⬇️ NUEVO: estado de maximizado
   bool _mapaMaximizado = false;
 
   bool get _esAdmin =>
@@ -56,16 +55,8 @@ class _EventosScreenState extends State<EventosScreen> {
       setState(() {
         _todosLosPuntos = data;
         _actualizarLista();
-        debugPrint(
-          '🔍 Puntos totales: ${data.length} · '
-          'Eventos (categoría): ${data.where((p) => p.categoria == 'evento').length} · '
-          'Eventos visibles: ${_eventosFiltrados.length}',
-        );
       });
     });
-    // Refresca cada 30s para actualizar badges "EN VIVO" / "HOY".
-    // Para proyecto escolar es aceptable; si la lista crece, migrar a
-    // ValueListenableBuilder alrededor de los badges.
     _tickerEstado = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
@@ -79,9 +70,29 @@ class _EventosScreenState extends State<EventosScreen> {
     super.dispose();
   }
 
-  // ⬇️ NUEVO: toggle de maximizado
   void _toggleMapaMaximizado() {
     setState(() => _mapaMaximizado = !_mapaMaximizado);
+  }
+
+  // ⬇️ NUEVO: ir al menú principal limpiando el stack
+  void _irAlMenu() {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      '/menu',
+      (route) => false,
+    );
+  }
+
+  // ⬇️ NUEVO: manejar el back del sistema
+  void _manejarBack(bool didPop, dynamic result) {
+    if (didPop) return;
+    if (_mapaMaximizado) {
+      setState(() => _mapaMaximizado = false);
+      return;
+    }
+    if (_eventoSeleccionado != null) {
+      setState(() => _eventoSeleccionado = null);
+      return;
+    }
   }
 
   Future<void> _obtenerUbicacion() async {
@@ -94,7 +105,6 @@ class _EventosScreenState extends State<EventosScreen> {
           permiso == LocationPermission.deniedForever) {
         return;
       }
-      // geolocator 14.x: usar LocationSettings en lugar de desiredAccuracy.
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.medium,
@@ -262,99 +272,6 @@ class _EventosScreenState extends State<EventosScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // ⬇️ NUEVO: modo maximizado
-    if (_mapaMaximizado) {
-      return Scaffold(
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF161925),
-          elevation: 0,
-          title: const Text(
-            'Eventos en la Ciudad',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          actions: [
-            if (_eventoSeleccionado != null)
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
-                onPressed: () => setState(() => _eventoSeleccionado = null),
-              ),
-          ],
-        ),
-        body: _buildMiniMapa(maximizado: true),
-        bottomNavigationBar: _buildBottomNav(context, 2),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Eventos en la Ciudad',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        actions: [
-          if (_eventoSeleccionado != null)
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: () => setState(() => _eventoSeleccionado = null),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildMiniMapa(),
-          const SizedBox(height: 10),
-          _buildBuscador(),
-          const SizedBox(height: 8),
-          _buildFiltros(),
-          const SizedBox(height: 10),
-          _buildEncabezadoLista(),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _eventosFiltrados.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.event_busy,
-                            size: 48,
-                            color: Colors.white.withValues(alpha: 0.2),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _todosLosPuntos.any((p) => p.categoria == 'evento')
-                                ? 'No hay eventos que coincidan con el filtro'
-                                : 'No hay eventos cargados todavía',
-                            style: const TextStyle(
-                              color: Colors.white38,
-                              fontSize: 13,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: _eventosFiltrados.length,
-                    itemBuilder: (context, index) =>
-                        _buildEventItem(_eventosFiltrados[index]),
-                  ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: _buildBottomNav(context, 2),
-    );
-  }
-
-  // ⬇️ CAMBIO: acepta `maximizado` para ocupar todo el body
   Widget _buildMiniMapa({bool maximizado = false}) {
     return Container(
       height: maximizado ? null : 250,
@@ -405,7 +322,6 @@ class _EventosScreenState extends State<EventosScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // ⬇️ NUEVO: botón maximizar/achicar
                   GestureDetector(
                     onTap: _toggleMapaMaximizado,
                     child: CircleAvatar(
@@ -800,6 +716,129 @@ class _EventosScreenState extends State<EventosScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // ⬇️ NUEVO: AppBar con casita en vez de back arrow
+  PreferredSizeWidget _buildAppBar({required bool maximizado}) {
+    return AppBar(
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Material(
+          color: const Color(0xFF1E2235).withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _irAlMenu,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFFFF7F6C),
+                  width: 1,
+                ),
+              ),
+              child: const Icon(
+                Icons.home,
+                color: Color(0xFFFF7F6C),
+                size: 18,
+              ),
+            ),
+          ),
+        ),
+      ),
+      title: const Text(
+        'Eventos en la Ciudad',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+      ),
+      backgroundColor:
+          maximizado ? const Color(0xFF161925) : Colors.transparent,
+      elevation: 0,
+      foregroundColor: Colors.white,
+      actions: [
+        if (_eventoSeleccionado != null)
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.white),
+            onPressed: () => setState(() => _eventoSeleccionado = null),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // ⬇️ NUEVO: PopScope intercepta el back del sistema
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _manejarBack,
+      child: _mapaMaximizado ? _buildMaximizado() : _buildNormal(),
+    );
+  }
+
+  Widget _buildMaximizado() {
+    return Scaffold(
+      appBar: _buildAppBar(maximizado: true),
+      body: _buildMiniMapa(maximizado: true),
+      bottomNavigationBar: _buildBottomNav(context, 2),
+    );
+  }
+
+  Widget _buildNormal() {
+    return Scaffold(
+      appBar: _buildAppBar(maximizado: false),
+      body: Column(
+        children: [
+          _buildMiniMapa(),
+          const SizedBox(height: 10),
+          _buildBuscador(),
+          const SizedBox(height: 8),
+          _buildFiltros(),
+          const SizedBox(height: 10),
+          _buildEncabezadoLista(),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _eventosFiltrados.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.event_busy,
+                            size: 48,
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _busquedaCtrl.text.trim().isNotEmpty
+                                ? 'No hay eventos que coincidan con "${_busquedaCtrl.text.trim()}"'
+                                : _todosLosPuntos
+                                        .any((p) => p.categoria == 'evento')
+                                    ? 'No hay eventos que coincidan con el filtro'
+                                    : 'No hay eventos cargados todavía',
+                            style: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 13,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: _eventosFiltrados.length,
+                    itemBuilder: (context, index) =>
+                        _buildEventItem(_eventosFiltrados[index]),
+                  ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: _buildBottomNav(context, 2),
     );
   }
 

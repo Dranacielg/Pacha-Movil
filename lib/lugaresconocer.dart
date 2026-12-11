@@ -22,6 +22,7 @@ class LugaresConocerScreen extends StatefulWidget {
 class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   final MapStorage _storage = MapStorage();
   final GlobalKey<RutaMapState> _mapKey = GlobalKey<RutaMapState>();
+  final TextEditingController _busquedaCtrl = TextEditingController();
 
   List<PuntoInteres> _todosLosPuntos = [];
   List<PuntoInteres> _lugaresFiltrados = [];
@@ -32,7 +33,6 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   PuntoInteres? _lugarSeleccionado;
   String _categoriaSeleccionada = 'gastronomia';
 
-  // ⬇️ NUEVO: estado de maximizado
   bool _mapaMaximizado = false;
 
   List<CategoriaLugar> get _categoriasParaUI =>
@@ -107,20 +107,42 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   void dispose() {
     _subPuntos?.cancel();
     _subCategorias?.cancel();
+    _busquedaCtrl.dispose();
     super.dispose();
   }
 
-  // ⬇️ NUEVO: toggle de maximizado
   void _toggleMapaMaximizado() {
     setState(() => _mapaMaximizado = !_mapaMaximizado);
   }
 
+  void _irAlMenu() {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      '/menu',
+      (route) => false,
+    );
+  }
+
+  void _manejarBack(bool didPop, dynamic result) {
+    if (didPop) return;
+    if (_mapaMaximizado) {
+      setState(() => _mapaMaximizado = false);
+      return;
+    }
+    if (_lugarSeleccionado != null) {
+      setState(() => _lugarSeleccionado = null);
+      return;
+    }
+  }
+
+  // ⬇️ CAMBIO: ahora también filtra por texto de búsqueda
   void _actualizarListaFiltrada() {
+    final query = _busquedaCtrl.text.trim().toLowerCase();
     _lugaresFiltrados = _todosLosPuntos
         .where(
           (p) =>
               p.categoria == 'lugar' &&
-              p.categoriaLugar == _categoriaSeleccionada,
+              p.categoriaLugar == _categoriaSeleccionada &&
+              (query.isEmpty || p.nombre.toLowerCase().contains(query)),
         )
         .toList();
 
@@ -936,7 +958,6 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     return '${fecha.day}/${fecha.month}/${fecha.year}';
   }
 
-  // ⬇️ NUEVO: build del mini-mapa extraído para reusar en normal y maximizado
   Widget _buildMiniMapa({bool maximizado = false}) {
     return Container(
       height: maximizado ? null : 250,
@@ -989,7 +1010,6 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // ⬇️ NUEVO: botón maximizar/achicar
                   GestureDetector(
                     onTap: _toggleMapaMaximizado,
                     child: CircleAvatar(
@@ -1027,52 +1047,122 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     );
   }
 
+  // ⬇️ NUEVO: barra de búsqueda por nombre
+  Widget _buildBuscador() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: TextField(
+        controller: _busquedaCtrl,
+        onChanged: (_) => setState(_actualizarListaFiltrada),
+        style: const TextStyle(color: Colors.white, fontSize: 13),
+        decoration: InputDecoration(
+          hintText: 'Buscar lugar...',
+          hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+          prefixIcon: const Icon(Icons.search, color: Colors.white38, size: 18),
+          suffixIcon: _busquedaCtrl.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear, color: Colors.white38, size: 18),
+                  onPressed: () {
+                    _busquedaCtrl.clear();
+                    setState(_actualizarListaFiltrada);
+                  },
+                )
+              : null,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          fillColor: const Color(0xFF1E2235),
+          filled: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: const BorderSide(color: Colors.white10),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: const BorderSide(color: Color(0xFFFF7F6C)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar({required bool maximizado}) {
+    return AppBar(
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Material(
+          color: const Color(0xFF1E2235).withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _irAlMenu,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFFFF7F6C),
+                  width: 1,
+                ),
+              ),
+              child: const Icon(
+                Icons.home,
+                color: Color(0xFFFF7F6C),
+                size: 18,
+              ),
+            ),
+          ),
+        ),
+      ),
+      title: const Text(
+        'Lugares para Conocer',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+      ),
+      backgroundColor:
+          maximizado ? const Color(0xFF161925) : Colors.transparent,
+      elevation: 0,
+      foregroundColor: Colors.white,
+      actions: [
+        if (_lugarSeleccionado != null)
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.white),
+            onPressed: () => setState(() => _lugarSeleccionado = null),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // ⬇️ NUEVO: modo maximizado
-    if (_mapaMaximizado) {
-      return Scaffold(
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF161925),
-          elevation: 0,
-          title: const Text(
-            'Lugares para Conocer',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          actions: [
-            if (_lugarSeleccionado != null)
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
-                onPressed: () => setState(() => _lugarSeleccionado = null),
-              ),
-          ],
-        ),
-        body: _buildMiniMapa(maximizado: true),
-        bottomNavigationBar: _buildBottomNav(context, 3),
-      );
-    }
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _manejarBack,
+      child: _mapaMaximizado ? _buildMaximizado() : _buildNormal(),
+    );
+  }
 
+  Widget _buildMaximizado() {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Lugares para Conocer',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        actions: [
-          if (_lugarSeleccionado != null)
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: () => setState(() => _lugarSeleccionado = null),
-            ),
-        ],
-      ),
+      appBar: _buildAppBar(maximizado: true),
+      body: _buildMiniMapa(maximizado: true),
+      bottomNavigationBar: _buildBottomNav(context, 3),
+    );
+  }
+
+  Widget _buildNormal() {
+    return Scaffold(
+      appBar: _buildAppBar(maximizado: false),
       body: Column(
         children: [
           _buildMiniMapa(),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: 10),
+          // ⬇️ NUEVO: barra de búsqueda entre mapa y chips
+          _buildBuscador(),
+          const SizedBox(height: 8),
           SizedBox(
             height: 40,
             child: ListView.builder(
@@ -1154,9 +1244,11 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            _categoriasParaUI.isEmpty
-                                ? 'No hay categorías todavía. Creá una desde el panel de admin.'
-                                : 'No hay lugares en esta categoría',
+                            _busquedaCtrl.text.trim().isNotEmpty
+                                ? 'No hay lugares que coincidan con "${_busquedaCtrl.text.trim()}"'
+                                : _categoriasParaUI.isEmpty
+                                    ? 'No hay categorías todavía. Creá una desde el panel de admin.'
+                                    : 'No hay lugares en esta categoría',
                             style: const TextStyle(
                               color: Colors.white38,
                               fontSize: 13,
