@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -10,12 +11,41 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // Paleta de referencia
-  static const Color _bgColor = Color(0xFFF6F5FA);
-  static const Color _surfaceColor = Colors.white;
+  // Paleta base claro / oscuro
+  static const Color _lightBg = Color(0xFFF6F5FA);
+  static const Color _darkBg = Color(0xFF121118);
+
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color _bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
+
+  Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
+
+  Color _border(BuildContext context) =>
+      _isDark(context) ? Colors.white12 : Colors.black12;
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -48,16 +78,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
 
-      // Lógica de Redirección por Rol
       if (email == 'admin@pacha.com') {
         Navigator.pushReplacementNamed(context, '/mapa');
       } else {
         Navigator.pushReplacementNamed(context, '/menu');
       }
     } on FirebaseAuthException catch (e) {
-      // Para evitar enumeración de emails, unificamos el mensaje:
-      // no revelamos si el email existe o si solo la contraseña es incorrecta.
-      // Los códigos `user-not-found` y `wrong-password` comparten el mismo texto.
       String mensaje = 'Correo o contraseña incorrectos';
       if (e.code == 'invalid-email') {
         mensaje = 'El email no es válido';
@@ -98,7 +124,6 @@ class _LoginScreenState extends State<LoginScreen> {
         duration: const Duration(seconds: 5),
       );
     } on FirebaseAuthException catch (e) {
-      // Mismo criterio: no confirmamos si el email existe o no.
       String mensaje = 'No pudimos enviar el correo';
       if (e.code == 'invalid-email') {
         mensaje = 'El email no es válido';
@@ -135,8 +160,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = _bg(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: bg,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -148,41 +178,42 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildBanner(),
+              _buildBanner(context),
               Padding(
                 padding: const EdgeInsets.all(24.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Volvé a encontrarte.',
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
-                        color: _textDark,
+                        color: text,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Ingresá y descubrí la ciudad, sus encuentros y esos lugares que son nuestros.',
                       style: TextStyle(
                         fontSize: 13,
-                        color: _textMuted,
+                        color: muted,
                         height: 1.4,
                       ),
                     ),
                     const SizedBox(height: 30),
 
                     // Campo Email
-                    const _FieldLabel('Email'),
+                    _FieldLabel('Email', color: text),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _emailController,
-                      style: const TextStyle(color: _textDark),
+                      style: TextStyle(color: text),
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
                       textInputAction: TextInputAction.next,
                       decoration: _inputDecoration(
+                        context,
                         hint: 'Tu email',
                         icon: Icons.mail_outline,
                       ),
@@ -190,16 +221,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 20),
 
                     // Campo Contraseña
-                    const _FieldLabel('Contraseña'),
+                    _FieldLabel('Contraseña', color: text),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: _textDark),
+                      style: TextStyle(color: text),
                       autofillHints: const [AutofillHints.password],
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _isLoading ? null : _iniciarSesion(),
                       decoration: _inputDecoration(
+                        context,
                         hint: 'Tu contraseña',
                         icon: Icons.lock_outline,
                         suffix: IconButton(
@@ -207,7 +239,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             _obscurePassword
                                 ? Icons.visibility_off
                                 : Icons.visibility,
-                            color: _textMuted,
+                            color: muted,
                           ),
                           onPressed: () => setState(
                             () => _obscurePassword = !_obscurePassword,
@@ -227,10 +259,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text(
+                        child: Text(
                           '¿Olvidaste tu contraseña?',
                           style: TextStyle(
-                            color: _textMuted,
+                            color: muted,
                             fontSize: 12,
                           ),
                         ),
@@ -283,10 +315,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
+                          Text(
                             '¿Todavía no tenés cuenta? ',
                             style: TextStyle(
-                              color: _textMuted,
+                              color: muted,
                               fontSize: 13,
                             ),
                           ),
@@ -297,10 +329,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                 builder: (_) => const RegisterScreen(),
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Registrate',
                               style: TextStyle(
-                                color: _primaryViolet,
+                                color: accent,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
@@ -319,7 +351,10 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildBanner() {
+  Widget _buildBanner(BuildContext context) {
+    final bg = _bg(context);
+    final text = _text(context);
+
     return SizedBox(
       height: 220,
       width: double.infinity,
@@ -343,8 +378,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.black.withValues(alpha: 0.25),
-                  _bgColor.withValues(alpha: 0.25),
-                  _bgColor,
+                  bg.withValues(alpha: 0.25),
+                  bg,
                 ],
               ),
             ),
@@ -357,19 +392,19 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Row(
                   children: [
                     Icon(
                       Icons.location_on,
-                      color: _textDark,
+                      color: text,
                       size: 14,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Text(
                       'PURMAMARCA - JUJUY, ARGENTINA',
                       style: TextStyle(
-                        color: _textDark,
+                        color: text,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 1,
@@ -385,29 +420,38 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  InputDecoration _inputDecoration({
+  InputDecoration _inputDecoration(
+    BuildContext context, {
     required String hint,
     required IconData icon,
     Widget? suffix,
   }) {
+    final surface = _surface(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Colors.black38, fontSize: 14),
-      prefixIcon: Icon(icon, color: _primaryViolet),
+      hintStyle: TextStyle(
+        color: dark ? Colors.white38 : Colors.black38,
+        fontSize: 14,
+      ),
+      prefixIcon: Icon(icon, color: accent),
       suffixIcon: suffix,
       filled: true,
-      fillColor: _surfaceColor,
+      fillColor: surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.black12),
+        borderSide: BorderSide(color: border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.black12),
+        borderSide: BorderSide(color: border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _primaryViolet, width: 1.5),
+        borderSide: BorderSide(color: accent, width: 1.5),
       ),
     );
   }
@@ -415,14 +459,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
 class _FieldLabel extends StatelessWidget {
   final String text;
-  const _FieldLabel(this.text);
+  final Color color;
+  const _FieldLabel(this.text, {required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
-        color: _LoginScreenState._textDark,
+      style: TextStyle(
+        color: color,
         fontSize: 13,
         fontWeight: FontWeight.w500,
       ),

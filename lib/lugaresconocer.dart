@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
+import 'colectivosyrutas.dart';
 import 'map_data.dart';
 import 'map_storage.dart';
+import 'utils/map_launcher.dart';
 import 'widgets/resena_modal.dart';
 import 'widgets/ruta_map.dart';
-import 'utils/map_launcher.dart';
-import 'colectivosyrutas.dart';
 
 class LugaresConocerScreen extends StatefulWidget {
   const LugaresConocerScreen({super.key});
@@ -21,12 +21,41 @@ class LugaresConocerScreen extends StatefulWidget {
 }
 
 class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
-  // Paleta de referencia
-  static const Color _bgColor = Color(0xFFF6F5FA);
-  static const Color _surfaceColor = Colors.white;
+  // Paleta base claro / oscuro
+  static const Color _lightBg = Color(0xFFF6F5FA);
+  static const Color _darkBg = Color(0xFF121118);
+
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color _bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
+
+  Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
+
+  Color _border(BuildContext context) =>
+      _isDark(context) ? Colors.white12 : Colors.black12;
 
   final MapStorage _storage = MapStorage();
   final GlobalKey<RutaMapState> _mapKey = GlobalKey<RutaMapState>();
@@ -142,7 +171,6 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     }
   }
 
-  // ⬇️ CAMBIO: ahora también filtra por texto de búsqueda
   void _actualizarListaFiltrada() {
     final query = _busquedaCtrl.text.trim().toLowerCase();
     _lugaresFiltrados = _todosLosPuntos
@@ -244,7 +272,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     final nueva = await showModalBottomSheet<Resena>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _surfaceColor,
+      backgroundColor: _surface(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -300,32 +328,38 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   ) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _surfaceColor,
-        title: const Text(
-          '¿Eliminar reseña?',
-          style: TextStyle(color: _textDark),
-        ),
-        content: Text(
-          'La reseña de "${resena.usuario}" se va a borrar.\n'
-          'Esto no se puede deshacer.',
-          style: const TextStyle(color: _textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+      builder: (ctx) {
+        final surface = _surface(ctx);
+        final text = _text(ctx);
+        final muted = _muted(ctx);
+
+        return AlertDialog(
+          backgroundColor: surface,
+          title: Text(
+            '¿Eliminar reseña?',
+            style: TextStyle(color: text),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
+          content: Text(
+            'La reseña de "${resena.usuario}" se va a borrar.\n'
+            'Esto no se puede deshacer.',
+            style: TextStyle(color: muted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Cancelar', style: TextStyle(color: muted)),
             ),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Eliminar'),
+            ),
+          ],
+        );
+      },
     );
     if (ok != true || !mounted) return null;
 
@@ -380,11 +414,12 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
           maxChildSize: 0.95,
           expand: false,
           builder: (ctx, scrollCtrl) => Container(
-            decoration: const BoxDecoration(
-              color: _surfaceColor,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            decoration: BoxDecoration(
+              color: _surface(ctx),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: _buildDetalleLugar(
+              ctx,
               lugarLocal,
               scrollCtrl,
               setSheetState,
@@ -400,11 +435,19 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   }
 
   Widget _buildDetalleLugar(
+    BuildContext context,
     PuntoInteres lugar,
     ScrollController scrollCtrl,
     StateSetter setSheetState, {
     ValueChanged<PuntoInteres>? onLugarActualizado,
   }) {
+    final bg = _bg(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     final abierto = _estaAbierto(lugar);
     final resenasOrd = _resenasOrdenadas(lugar.resenas);
     final puedeResenar = _permiteResenas(lugar.categoriaLugar);
@@ -419,24 +462,24 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             width: 40,
             height: 5,
             decoration: BoxDecoration(
-              color: Colors.black12,
+              color: dark ? Colors.white24 : Colors.black12,
               borderRadius: BorderRadius.circular(10),
             ),
           ),
         ),
         const SizedBox(height: 6),
-        const Center(
+        Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.keyboard_arrow_up, size: 12, color: _textMuted),
-              SizedBox(width: 4),
+              Icon(Icons.keyboard_arrow_up, size: 12, color: muted),
+              const SizedBox(width: 4),
               Text(
                 'Deslizá arriba para ampliar · abajo para achicar',
-                style: TextStyle(color: _textMuted, fontSize: 10),
+                style: TextStyle(color: muted, fontSize: 10),
               ),
-              SizedBox(width: 4),
-              Icon(Icons.keyboard_arrow_down, size: 12, color: _textMuted),
+              const SizedBox(width: 4),
+              Icon(Icons.keyboard_arrow_down, size: 12, color: muted),
             ],
           ),
         ),
@@ -448,7 +491,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               width: 60,
               height: 60,
               decoration: BoxDecoration(
-                color: _bgColor,
+                color: bg,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(lugar.icono, color: lugar.color, size: 30),
@@ -481,8 +524,12 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
                             color: abierto
-                                ? Colors.green.shade800
-                                : Colors.red.shade700,
+                                ? (dark
+                                    ? Colors.greenAccent
+                                    : Colors.green.shade800)
+                                : (dark
+                                    ? Colors.redAccent
+                                    : Colors.red.shade700),
                           ),
                         ),
                       ),
@@ -499,9 +546,9 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                       else if (lugar.categoriaLugar.isNotEmpty)
                         Text(
                           lugar.categoriaLugar.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9,
-                            color: _textMuted,
+                            color: muted,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -510,10 +557,10 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   const SizedBox(height: 6),
                   Text(
                     lugar.nombre,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: _textDark,
+                      color: text,
                     ),
                   ),
                 ],
@@ -530,8 +577,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               const SizedBox(width: 4),
               Text(
                 lugar.puntuacionPromedio.toStringAsFixed(1),
-                style: const TextStyle(
-                  color: _textDark,
+                style: TextStyle(
+                  color: text,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -540,7 +587,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               Text(
                 '· ${lugar.resenas.length} '
                 'reseña${lugar.resenas.length == 1 ? "" : "s"}',
-                style: const TextStyle(color: _textMuted, fontSize: 12),
+                style: TextStyle(color: muted, fontSize: 12),
               ),
             ],
           ),
@@ -550,8 +597,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
           const SizedBox(height: 16),
           Text(
             lugar.descripcion,
-            style: const TextStyle(
-              color: _textDark,
+            style: TextStyle(
+              color: text,
               fontSize: 14,
               height: 1.4,
             ),
@@ -560,11 +607,11 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
 
         if (lugar.horarios.isNotEmpty) ...[
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'HORARIOS',
             style: TextStyle(
               fontSize: 11,
-              color: _textMuted,
+              color: muted,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -574,16 +621,16 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.access_time,
                     size: 14,
-                    color: _textMuted,
+                    color: muted,
                   ),
                   const SizedBox(width: 8),
                   Text(
                     h.dia,
-                    style: const TextStyle(
-                      color: _textDark,
+                    style: TextStyle(
+                      color: text,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -591,8 +638,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   const Spacer(),
                   Text(
                     '${h.apertura} - ${h.cierre}',
-                    style: const TextStyle(
-                      color: _textMuted,
+                    style: TextStyle(
+                      color: muted,
                       fontSize: 13,
                     ),
                   ),
@@ -610,17 +657,17 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
           children: [
             OutlinedButton.icon(
               onPressed: () => _irAColectivos(lugar),
-              icon: const Icon(
+              icon: Icon(
                 Icons.directions_bus,
                 size: 16,
-                color: _primaryViolet,
+                color: accent,
               ),
-              label: const Text(
+              label: Text(
                 'Colectivo',
-                style: TextStyle(color: _primaryViolet, fontSize: 12),
+                style: TextStyle(color: accent, fontSize: 12),
               ),
               style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: _primaryViolet),
+                side: BorderSide(color: accent),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 8,
@@ -675,17 +722,17 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                     icon: Icon(
                       esEdicion ? Icons.edit : Icons.rate_review,
                       size: 16,
-                      color: _primaryViolet,
+                      color: accent,
                     ),
                     label: Text(
                       esEdicion ? 'Editar mi reseña' : 'Dejar reseña',
-                      style: const TextStyle(
-                        color: _primaryViolet,
+                      style: TextStyle(
+                        color: accent,
                         fontSize: 12,
                       ),
                     ),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: _primaryViolet),
+                      side: BorderSide(color: accent),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
@@ -700,24 +747,24 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
         const SizedBox(height: 20),
 
         if (puedeResenar) ...[
-          const Divider(color: Colors.black12),
+          Divider(color: border),
           const SizedBox(height: 12),
           Row(
             children: [
-              const Text(
+              Text(
                 'RESEÑAS',
                 style: TextStyle(
                   fontSize: 11,
-                  color: _textMuted,
+                  color: muted,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(width: 6),
               Text(
                 '(${lugar.resenas.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: _textMuted,
+                  color: muted,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -728,21 +775,21 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: _bgColor,
+                color: bg,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(
                     Icons.chat_bubble_outline,
-                    color: _textMuted,
+                    color: muted,
                     size: 20,
                   ),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Todavía no hay reseñas. ¡Sé el primero!',
-                      style: TextStyle(color: _textMuted, fontSize: 12),
+                      style: TextStyle(color: muted, fontSize: 12),
                     ),
                   ),
                 ],
@@ -751,6 +798,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
           else
             ...resenasOrd.map(
               (r) => _buildResenaCard(
+                context,
                 r,
                 lugar,
                 setSheetState,
@@ -762,15 +810,15 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: _bgColor,
+              color: bg,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.black12),
+              border: Border.all(color: border),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.info_outline,
-                  color: _textMuted,
+                  color: muted,
                   size: 16,
                 ),
                 const SizedBox(width: 8),
@@ -778,8 +826,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   child: Text(
                     'Esta categoría (${categoria?.nombre ?? lugar.categoriaLugar}) '
                     'no acepta reseñas.',
-                    style: const TextStyle(
-                      color: _textMuted,
+                    style: TextStyle(
+                      color: muted,
                       fontSize: 12,
                     ),
                   ),
@@ -794,11 +842,19 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   }
 
   Widget _buildResenaCard(
+    BuildContext context,
     Resena r,
     PuntoInteres lugar,
     StateSetter setSheetState, {
     ValueChanged<PuntoInteres>? onLugarActualizado,
   }) {
+    final bg = _bg(context);
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+
     final puedeBorrar = _puedeEliminarResena(r);
     final fechaStr = r.fecha != null ? _formatearFechaResena(r.fecha!) : '';
 
@@ -806,9 +862,9 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _bgColor,
+        color: bg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.black12),
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -817,11 +873,11 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             children: [
               CircleAvatar(
                 radius: 14,
-                backgroundColor: _primaryViolet.withValues(alpha: 0.15),
+                backgroundColor: accent.withValues(alpha: 0.15),
                 child: Text(
                   r.usuario.isNotEmpty ? r.usuario[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: _primaryViolet,
+                  style: TextStyle(
+                    color: accent,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -834,8 +890,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   children: [
                     Text(
                       r.usuario,
-                      style: const TextStyle(
-                        color: _textDark,
+                      style: TextStyle(
+                        color: text,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -850,8 +906,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                         const SizedBox(width: 2),
                         Text(
                           r.promedio.toStringAsFixed(1),
-                          style: const TextStyle(
-                            color: _textDark,
+                          style: TextStyle(
+                            color: text,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -860,8 +916,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                           const SizedBox(width: 8),
                           Text(
                             fechaStr,
-                            style: const TextStyle(
-                              color: _textMuted,
+                            style: TextStyle(
+                              color: muted,
                               fontSize: 10,
                             ),
                           ),
@@ -873,9 +929,10 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               ),
               if (puedeBorrar)
                 PopupMenuButton<String>(
-                  icon: const Icon(
+                  color: surface,
+                  icon: Icon(
                     Icons.more_vert,
-                    color: _textMuted,
+                    color: muted,
                     size: 18,
                   ),
                   padding: EdgeInsets.zero,
@@ -917,8 +974,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             const SizedBox(height: 10),
             Text(
               r.comentario,
-              style: const TextStyle(
-                color: _textDark,
+              style: TextStyle(
+                color: text,
                 fontSize: 13,
                 height: 1.4,
               ),
@@ -931,9 +988,9 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             spacing: 12,
             runSpacing: 4,
             children: [
-              _miniPuntaje('Estética', r.estetica),
-              _miniPuntaje('Atención', r.atencion),
-              _miniPuntaje('Servicios', r.servicios),
+              _miniPuntaje(context, 'Estética', r.estetica),
+              _miniPuntaje(context, 'Atención', r.atencion),
+              _miniPuntaje(context, 'Servicios', r.servicios),
             ],
           ),
         ],
@@ -941,20 +998,23 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     );
   }
 
-  Widget _miniPuntaje(String label, double valor) {
+  Widget _miniPuntaje(BuildContext context, String label, double valor) {
+    final text = _text(context);
+    final muted = _muted(context);
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           '$label: ',
-          style: const TextStyle(color: _textMuted, fontSize: 10),
+          style: TextStyle(color: muted, fontSize: 10),
         ),
         const Icon(Icons.star, color: Colors.amber, size: 10),
         const SizedBox(width: 1),
         Text(
           valor.toStringAsFixed(1),
-          style: const TextStyle(
-            color: _textDark,
+          style: TextStyle(
+            color: text,
             fontSize: 10,
             fontWeight: FontWeight.w600,
           ),
@@ -973,7 +1033,12 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     return '${fecha.day}/${fecha.month}/${fecha.year}';
   }
 
-  Widget _buildMiniMapa({bool maximizado = false}) {
+  Widget _buildMiniMapa(BuildContext context, {bool maximizado = false}) {
+    final surface = _surface(context);
+    final text = _text(context);
+    final accent = _accent(context);
+    final border = _border(context);
+
     return Container(
       height: maximizado ? null : 220,
       width: double.infinity,
@@ -983,9 +1048,9 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
       decoration: maximizado
           ? null
           : BoxDecoration(
-              color: _surfaceColor,
+              color: surface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.black12),
+              border: Border.all(color: border),
             ),
       child: ClipRRect(
         borderRadius:
@@ -1016,13 +1081,13 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: _surfaceColor.withValues(alpha: 0.9),
+                      color: surface.withValues(alpha: 0.9),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Tocá un lugar para verlo en el mapa',
                       style: TextStyle(
-                        color: _textDark,
+                        color: text,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1040,13 +1105,13 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                     onTap: _toggleMapaMaximizado,
                     child: CircleAvatar(
                       radius: 16,
-                      backgroundColor: _surfaceColor,
+                      backgroundColor: surface,
                       child: Icon(
                         _mapaMaximizado
                             ? Icons.close_fullscreen
                             : Icons.open_in_full,
                         size: 16,
-                        color: _primaryViolet,
+                        color: accent,
                       ),
                     ),
                   ),
@@ -1073,9 +1138,9 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     );
   }
 
-  // Banner superior con corte en ola para vista normal
   Widget _buildTopBanner(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
+    final surface = _surface(context);
 
     return ClipPath(
       clipper: _BannerWaveClipper(),
@@ -1121,7 +1186,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   Row(
                     children: [
                       Material(
-                        color: _surfaceColor.withValues(alpha: 0.92),
+                        color: surface.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(20),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(20),
@@ -1180,21 +1245,30 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     );
   }
 
-  // ⬇️ NUEVO: barra de búsqueda por nombre
-  Widget _buildBuscador() {
+  Widget _buildBuscador(BuildContext context) {
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: TextField(
         controller: _busquedaCtrl,
         onChanged: (_) => setState(_actualizarListaFiltrada),
-        style: const TextStyle(color: _textDark, fontSize: 13),
+        style: TextStyle(color: text, fontSize: 13),
         decoration: InputDecoration(
           hintText: 'Buscar lugar...',
-          hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
-          prefixIcon: const Icon(Icons.search, color: _primaryViolet, size: 18),
+          hintStyle: TextStyle(
+            color: dark ? Colors.white38 : Colors.black38,
+            fontSize: 13,
+          ),
+          prefixIcon: Icon(Icons.search, color: accent, size: 18),
           suffixIcon: _busquedaCtrl.text.isNotEmpty
               ? IconButton(
-                  icon: const Icon(Icons.clear, color: _textMuted, size: 18),
+                  icon: Icon(Icons.clear, color: muted, size: 18),
                   onPressed: () {
                     _busquedaCtrl.clear();
                     setState(_actualizarListaFiltrada);
@@ -1203,31 +1277,35 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               : null,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          fillColor: _surfaceColor,
+          fillColor: surface,
           filled: true,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
-            borderSide: const BorderSide(color: Colors.black12),
+            borderSide: BorderSide(color: border),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
-            borderSide: const BorderSide(color: Colors.black12),
+            borderSide: BorderSide(color: border),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
-            borderSide: const BorderSide(color: _primaryViolet, width: 1.5),
+            borderSide: BorderSide(color: accent, width: 1.5),
           ),
         ),
       ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar({required bool maximizado}) {
+  PreferredSizeWidget _buildAppBar(BuildContext context, {required bool maximizado}) {
+    final surface = _surface(context);
+    final text = _text(context);
+    final accent = _accent(context);
+
     return AppBar(
       leading: Padding(
         padding: const EdgeInsets.only(left: 8),
         child: Material(
-          color: _surfaceColor,
+          color: surface,
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
@@ -1238,13 +1316,13 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _primaryViolet,
+                  color: accent,
                   width: 1,
                 ),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.home,
-                color: _primaryViolet,
+                color: accent,
                 size: 18,
               ),
             ),
@@ -1255,13 +1333,13 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
         'Lugares para Conocer',
         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
       ),
-      backgroundColor: maximizado ? _surfaceColor : Colors.transparent,
+      backgroundColor: maximizado ? surface : Colors.transparent,
       elevation: 0,
-      foregroundColor: _textDark,
+      foregroundColor: text,
       actions: [
         if (_lugarSeleccionado != null)
           IconButton(
-            icon: const Icon(Icons.close, color: _textDark),
+            icon: Icon(Icons.close, color: text),
             onPressed: () => setState(() => _lugarSeleccionado = null),
           ),
       ],
@@ -1273,30 +1351,37 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: _manejarBack,
-      child: _mapaMaximizado ? _buildMaximizado() : _buildNormal(),
+      child: _mapaMaximizado ? _buildMaximizado(context) : _buildNormal(context),
     );
   }
 
-  Widget _buildMaximizado() {
+  Widget _buildMaximizado(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bgColor,
-      appBar: _buildAppBar(maximizado: true),
-      body: _buildMiniMapa(maximizado: true),
+      backgroundColor: _bg(context),
+      appBar: _buildAppBar(context, maximizado: true),
+      body: _buildMiniMapa(context, maximizado: true),
       bottomNavigationBar: _buildBottomNav(context, 3),
     );
   }
 
-  Widget _buildNormal() {
+  Widget _buildNormal(BuildContext context) {
+    final bg = _bg(context);
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: bg,
       body: Column(
         children: [
           _buildTopBanner(context),
           const SizedBox(height: 8),
-          _buildMiniMapa(),
+          _buildMiniMapa(context),
           const SizedBox(height: 10),
-          // ⬇️ NUEVO: barra de búsqueda entre mapa y chips
-          _buildBuscador(),
+          _buildBuscador(context),
           const SizedBox(height: 8),
           SizedBox(
             height: 40,
@@ -1318,15 +1403,16 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                     ),
                     selected: isSel,
                     selectedColor: _primaryViolet,
-                    backgroundColor: _surfaceColor,
+                    backgroundColor: surface,
                     side: BorderSide(
-                      color: isSel ? _primaryViolet : Colors.black12,
+                      color: isSel ? accent : border,
                     ),
                     labelStyle: TextStyle(
-                      color: isSel ? Colors.white : _textDark,
+                      color: isSel ? Colors.white : text,
                       fontSize: 12,
                       fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
                     ),
+                    checkmarkColor: Colors.white,
                     onSelected: (_) {
                       setState(() {
                         _categoriaSeleccionada = cat.id;
@@ -1346,19 +1432,19 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'LUGARES DISPONIBLES',
                   style: TextStyle(
                     fontSize: 10,
-                    color: _textMuted,
+                    color: muted,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
                   '${_lugaresFiltrados.length} encontrados',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: _primaryViolet,
+                    color: accent,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -1375,10 +1461,10 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.inbox,
                             size: 40,
-                            color: Colors.black26,
+                            color: dark ? Colors.white24 : Colors.black26,
                           ),
                           const SizedBox(height: 10),
                           Text(
@@ -1387,8 +1473,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                                 : _categoriasParaUI.isEmpty
                                     ? 'No hay categorías todavía. Creá una desde el panel de admin.'
                                     : 'No hay lugares en esta categoría',
-                            style: const TextStyle(
-                              color: _textMuted,
+                            style: TextStyle(
+                              color: muted,
                               fontSize: 13,
                             ),
                             textAlign: TextAlign.center,
@@ -1401,7 +1487,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: _lugaresFiltrados.length,
                     itemBuilder: (context, index) =>
-                        _buildLugarCard(_lugaresFiltrados[index]),
+                        _buildLugarCard(context, _lugaresFiltrados[index]),
                   ),
           ),
         ],
@@ -1410,7 +1496,15 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
     );
   }
 
-  Widget _buildLugarCard(PuntoInteres lugar) {
+  Widget _buildLugarCard(BuildContext context, PuntoInteres lugar) {
+    final bg = _bg(context);
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     final abierto = _estaAbierto(lugar);
     final tieneResenas = _permiteResenas(lugar.categoriaLugar);
     final categoria = _buscarCategoria(lugar.categoriaLugar);
@@ -1423,11 +1517,11 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSelected
-              ? _primaryViolet.withValues(alpha: 0.08)
-              : _surfaceColor,
+              ? accent.withValues(alpha: dark ? 0.16 : 0.08)
+              : surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? _primaryViolet : Colors.black12,
+            color: isSelected ? accent : border,
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -1440,7 +1534,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   width: 48,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: _bgColor,
+                    color: bg,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(lugar.icono, color: lugar.color, size: 24),
@@ -1473,8 +1567,12 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                                 fontSize: 9,
                                 fontWeight: FontWeight.bold,
                                 color: abierto
-                                    ? Colors.green.shade800
-                                    : Colors.red.shade700,
+                                    ? (dark
+                                        ? Colors.greenAccent
+                                        : Colors.green.shade800)
+                                    : (dark
+                                        ? Colors.redAccent
+                                        : Colors.red.shade700),
                               ),
                             ),
                           ),
@@ -1507,19 +1605,19 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                       const SizedBox(height: 4),
                       Text(
                         lugar.nombre,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
-                          color: _textDark,
+                          color: text,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.arrow_forward_ios,
                   size: 14,
-                  color: Colors.black38,
+                  color: dark ? Colors.white38 : Colors.black38,
                 ),
               ],
             ),
@@ -1527,7 +1625,7 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
               const SizedBox(height: 8),
               Text(
                 lugar.descripcion,
-                style: const TextStyle(fontSize: 12, color: _textMuted),
+                style: TextStyle(fontSize: 12, color: muted),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1541,8 +1639,8 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
                   Text(
                     '${lugar.puntuacionPromedio.toStringAsFixed(1)} '
                     '(${lugar.resenas.length})',
-                    style: const TextStyle(
-                      color: _textDark,
+                    style: TextStyle(
+                      color: text,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
@@ -1557,18 +1655,23 @@ class _LugaresConocerScreenState extends State<LugaresConocerScreen> {
   }
 
   Widget _buildBottomNav(BuildContext context, int currentIndex) {
+    final surface = _surface(context);
+    final border = _border(context);
+    final accent = _accent(context);
+    final muted = _muted(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: _surfaceColor,
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(
-          top: BorderSide(color: Colors.black12, width: 0.5),
+          top: BorderSide(color: border, width: 0.5),
         ),
       ),
       child: BottomNavigationBar(
         backgroundColor: Colors.transparent,
         type: BottomNavigationBarType.fixed,
-        selectedItemColor: _primaryViolet,
-        unselectedItemColor: _textMuted,
+        selectedItemColor: accent,
+        unselectedItemColor: muted,
         currentIndex: currentIndex,
         onTap: (index) {
           if (index == 0) Navigator.pushReplacementNamed(context, '/menu');

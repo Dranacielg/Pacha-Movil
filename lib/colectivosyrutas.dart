@@ -1,9 +1,10 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'dart:ui' as ui;
+
 import 'map_data.dart';
 import 'map_storage.dart';
 import 'widgets/ruta_map.dart';
@@ -23,12 +24,41 @@ class ColectivosY_Rutas extends StatefulWidget {
 }
 
 class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
-  // Paleta de referencia
-  static const Color _bgColor = Color(0xFFF6F5FA);
-  static const Color _surfaceColor = Colors.white;
+  // Paleta base claro / oscuro
+  static const Color _lightBg = Color(0xFFF6F5FA);
+  static const Color _darkBg = Color(0xFF121118);
+
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color _bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
+
+  Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
+
+  Color _border(BuildContext context) =>
+      _isDark(context) ? Colors.white12 : Colors.black12;
 
   String lineaSeleccionada = 'Urbano';
 
@@ -54,7 +84,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
   List<Map<String, dynamic>> _resultadosRutas = [];
 
   bool _mapaMaximizado = false;
-
   final Completer<void> _rutasListas = Completer<void>();
 
   @override
@@ -140,7 +169,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     setState(() => _mapaMaximizado = !_mapaMaximizado);
   }
 
-  // ⬇️ NUEVO: ir al menú principal limpiando el stack
   void _irAlMenu() {
     Navigator.of(context).pushNamedAndRemoveUntil(
       '/menu',
@@ -148,29 +176,23 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     );
   }
 
-  // ⬇️ NUEVO: manejar el back del sistema
   void _manejarBack(bool didPop, dynamic result) {
     if (didPop) return;
 
-    // 1. Si está maximizado, des-maximizar.
     if (_mapaMaximizado) {
       setState(() => _mapaMaximizado = false);
       return;
     }
 
-    // 2. Si está en modo mira, salir.
     if (_modoMira) {
       setState(() => _modoMira = false);
       return;
     }
 
-    // 3. Si hay ruta seleccionada o destino tocado, limpiar.
     if (_rutaSeleccionada != null || _destinoTocado != null) {
       _limpiarSeleccion();
       return;
     }
-
-    // 4. Si no hay nada, no hacer nada.
   }
 
   Future<void> _obtenerUbicacionActual() async {
@@ -278,7 +300,6 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
     const Distance dist = Distance();
     final resultados = <Map<String, dynamic>>[];
-
 
     const double maxCaminataSubida = 2000;
     const double maxCaminataBajada = 1500;
@@ -392,159 +413,170 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _surfaceColor,
+      backgroundColor: _surface(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
+        final surface = _surface(sheetContext);
+        final bg = _bg(sheetContext);
+        final text = _text(sheetContext);
+        final muted = _muted(sheetContext);
+        final accent = _accent(sheetContext);
+        final border = _border(sheetContext);
+        final dark = _isDark(sheetContext);
+
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
-            return ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(sheetContext).size.height * 0.5,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 10, bottom: 8),
-                      width: 40,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: Colors.black12,
-                        borderRadius: BorderRadius.circular(10),
+            return Container(
+              color: surface,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.5,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 10, bottom: 8),
+                        width: 40,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: dark ? Colors.white24 : Colors.black12,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            rutasCercanas.length == 1
-                                ? '1 línea te sirve'
-                                : '${rutasCercanas.length} líneas te sirven',
-                            style: const TextStyle(
-                              color: _textDark,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              rutasCercanas.length == 1
+                                  ? '1 línea te sirve'
+                                  : '${rutasCercanas.length} líneas te sirven',
+                              style: TextStyle(
+                                color: text,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.close,
-                            color: _textMuted,
+                          IconButton(
+                            icon: Icon(
+                              Icons.close,
+                              color: muted,
+                            ),
+                            tooltip: 'Limpiar selección',
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _limpiarSeleccion();
+                            },
                           ),
-                          tooltip: 'Limpiar selección',
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            _limpiarSeleccion();
-                          },
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'Tocá una línea para ver su recorrido en el mapa. '
-                      'La lista se minimiza sola; volvé a abrirla con "Ver N líneas".',
-                      style: TextStyle(color: _textMuted, fontSize: 12),
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        'Tocá una línea para ver su recorrido en el mapa. '
+                        'La lista se minimiza sola; volvé a abrirla con "Ver N líneas".',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Divider(color: Colors.black12, height: 1),
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: 16),
-                      itemCount: rutasCercanas.length,
-                      itemBuilder: (context, index) {
-                        final item = rutasCercanas[index];
-                        final ruta = item['ruta'] as RutaColectivo;
-                        final distSubida = item['distanciaSubida'] as double;
-                        final distBajada = item['distanciaBajada'] as double;
-                        final sentido = item['sentido'] as String;
-                        final isSelected = _rutaSeleccionada?.id == ruta.id;
+                    const SizedBox(height: 8),
+                    Divider(color: border, height: 1),
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(bottom: 16),
+                        itemCount: rutasCercanas.length,
+                        itemBuilder: (context, index) {
+                          final item = rutasCercanas[index];
+                          final ruta = item['ruta'] as RutaColectivo;
+                          final distSubida = item['distanciaSubida'] as double;
+                          final distBajada = item['distanciaBajada'] as double;
+                          final sentido = item['sentido'] as String;
+                          final isSelected = _rutaSeleccionada?.id == ruta.id;
 
-                        return ListTile(
-                          selected: isSelected,
-                          selectedTileColor: _bgColor,
-                          leading:
-                              Icon(Icons.directions_bus, color: ruta.color),
-                          title: Text(
-                            ruta.nombre,
-                            style: const TextStyle(
-                              color: _textDark,
-                              fontWeight: FontWeight.bold,
+                          return ListTile(
+                            selected: isSelected,
+                            selectedTileColor: bg,
+                            leading:
+                                Icon(Icons.directions_bus, color: ruta.color),
+                            title: Text(
+                              ruta.nombre,
+                              style: TextStyle(
+                                color: text,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (ruta.empresa.isNotEmpty)
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (ruta.empresa.isNotEmpty)
+                                  Text(
+                                    ruta.empresa,
+                                    style: TextStyle(
+                                      color: accent,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 Text(
-                                  ruta.empresa,
+                                  'Sube a ${distSubida.toStringAsFixed(0)}m de ti',
                                   style: const TextStyle(
-                                    color: _primaryViolet,
+                                    color: Colors.green,
                                     fontSize: 11,
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                              Text(
-                                'Sube a ${distSubida.toStringAsFixed(0)}m de ti',
-                                style: const TextStyle(
-                                  color: Colors.green,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                                Text(
+                                  'Baja a ${distBajada.toStringAsFixed(0)}m del destino',
+                                  style: const TextStyle(
+                                    color: Colors.deepOrange,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                'Baja a ${distBajada.toStringAsFixed(0)}m del destino',
-                                style: const TextStyle(
-                                  color: Colors.deepOrange,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                                Text(
+                                  sentido,
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: 10,
+                                    fontStyle: FontStyle.italic,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                sentido,
-                                style: const TextStyle(
-                                  color: _textMuted,
-                                  fontSize: 10,
-                                  fontStyle: FontStyle.italic,
-                                ),
-                              ),
-                            ],
-                          ),
-                          trailing: isSelected
-                              ? const Icon(
-                                  Icons.check_circle,
-                                  color: _primaryViolet,
-                                )
-                              : const Icon(
-                                  Icons.arrow_forward_ios,
-                                  size: 14,
-                                  color: Colors.black38,
-                                ),
-                          onTap: () {
-                            setState(() {
-                              _rutaSeleccionada = ruta;
-                              _paradaSubida = item['paradaSubida'];
-                              _paradaBajada = item['paradaBajada'];
-                            });
-                            Navigator.pop(sheetContext);
-                          },
-                        );
-                      },
+                              ],
+                            ),
+                            trailing: isSelected
+                                ? Icon(
+                                    Icons.check_circle,
+                                    color: accent,
+                                  )
+                                : Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 14,
+                                    color: dark ? Colors.white38 : Colors.black38,
+                                  ),
+                            onTap: () {
+                              setState(() {
+                                _rutaSeleccionada = ruta;
+                                _paradaSubida = item['paradaSubida'];
+                                _paradaBajada = item['paradaBajada'];
+                              });
+                              Navigator.pop(sheetContext);
+                            },
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -565,7 +597,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     });
   }
 
-  Widget _botonZoomParada({
+  Widget _botonZoomParada(
+    BuildContext context, {
     required IconData icon,
     required Color color,
     required String tooltip,
@@ -574,7 +607,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: _surfaceColor,
+        color: _surface(context),
         borderRadius: BorderRadius.circular(20),
         elevation: 4,
         child: InkWell(
@@ -617,7 +650,12 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     return partesA.length.compareTo(partesB.length);
   }
 
-  Widget _buildMapaStack() {
+  Widget _buildMapaStack(BuildContext context) {
+    final surface = _surface(context);
+    final text = _text(context);
+    final accent = _accent(context);
+    final dark = _isDark(context);
+
     return Stack(
       children: [
         RutaMap(
@@ -627,8 +665,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           mostrarEventos: false,
           mostrarLugares: false,
           puntos: _puntos,
-          rutas:
-              _rutaSeleccionada == null ? const [] : [_rutaSeleccionada!],
+          rutas: _rutaSeleccionada == null ? const [] : [_rutaSeleccionada!],
           destinoSeleccionado: _destinoTocado,
           paradasCercanas: _paradasCercanasAlDestino,
           paradaSubida: _paradaSubida,
@@ -636,9 +673,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           modoAgregarPunto: false,
         ),
         if (_calculandoRuta)
-          const Center(
+          Center(
             child: CircularProgressIndicator(
-              color: _primaryViolet,
+              color: accent,
             ),
           ),
         if (_modoMira)
@@ -648,13 +685,13 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.add,
                       size: 40,
-                      color: _primaryViolet,
+                      color: accent,
                       shadows: [
                         Shadow(
-                          color: Colors.white,
+                          color: dark ? Colors.black : Colors.white,
                           blurRadius: 4,
                         ),
                       ],
@@ -665,7 +702,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: surface,
                         borderRadius: BorderRadius.circular(4),
                         boxShadow: const [
                           BoxShadow(
@@ -674,10 +711,10 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                           ),
                         ],
                       ),
-                      child: const Text(
+                      child: Text(
                         'Elegí tu destino',
                         style: TextStyle(
-                          color: _textDark,
+                          color: text,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -721,16 +758,15 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ElevatedButton.icon(
-                    onPressed: () =>
-                        _mostrarPanelResultados(_resultadosRutas),
+                    onPressed: () => _mostrarPanelResultados(_resultadosRutas),
                     icon: const Icon(Icons.list, size: 18),
                     label: Text(
                       'Ver ${_resultadosRutas.length} '
                       'línea${_resultadosRutas.length == 1 ? "" : "s"}',
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _surfaceColor,
-                      foregroundColor: _textDark,
+                      backgroundColor: surface,
+                      foregroundColor: text,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
@@ -742,6 +778,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                       _paradaBajada != null) ...[
                     const SizedBox(width: 8),
                     _botonZoomParada(
+                      context,
                       icon: Icons.directions_walk,
                       color: Colors.green,
                       tooltip: 'Ir a la parada de subida',
@@ -749,6 +786,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                     ),
                     const SizedBox(width: 8),
                     _botonZoomParada(
+                      context,
                       icon: Icons.flag,
                       color: Colors.deepOrange,
                       tooltip: 'Ir a la parada de bajada',
@@ -770,8 +808,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                 ElevatedButton(
                   onPressed: () => setState(() => _modoMira = false),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _surfaceColor,
-                    foregroundColor: _textDark,
+                    backgroundColor: surface,
+                    foregroundColor: text,
                   ),
                   child: const Text('Cancelar'),
                 ),
@@ -801,13 +839,13 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                   onTap: _toggleMapaMaximizado,
                   child: CircleAvatar(
                     radius: 16,
-                    backgroundColor: _surfaceColor,
+                    backgroundColor: surface,
                     child: Icon(
                       _mapaMaximizado
                           ? Icons.close_fullscreen
                           : Icons.open_in_full,
                       size: 16,
-                      color: _primaryViolet,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -834,9 +872,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     );
   }
 
-  // Banner superior con corte en ola para vista normal
   Widget _buildTopBanner(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
+    final surface = _surface(context);
 
     return ClipPath(
       clipper: _BannerWaveClipper(),
@@ -882,7 +920,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                   Row(
                     children: [
                       Material(
-                        color: _surfaceColor.withValues(alpha: 0.92),
+                        color: surface.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(20),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(20),
@@ -940,21 +978,30 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
     );
   }
 
-  // ⬇️ NUEVO: barra de búsqueda por nombre o empresa
-  Widget _buildBuscador() {
+  Widget _buildBuscador(BuildContext context) {
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: TextField(
         controller: _busquedaCtrl,
         onChanged: (_) => setState(() {}),
-        style: const TextStyle(color: _textDark, fontSize: 13),
+        style: TextStyle(color: text, fontSize: 13),
         decoration: InputDecoration(
           hintText: 'Buscar línea o empresa...',
-          hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
-          prefixIcon: const Icon(Icons.search, color: _primaryViolet, size: 18),
+          hintStyle: TextStyle(
+            color: dark ? Colors.white38 : Colors.black38,
+            fontSize: 13,
+          ),
+          prefixIcon: Icon(Icons.search, color: accent, size: 18),
           suffixIcon: _busquedaCtrl.text.isNotEmpty
               ? IconButton(
-                  icon: const Icon(Icons.clear, color: _textMuted, size: 18),
+                  icon: Icon(Icons.clear, color: muted, size: 18),
                   onPressed: () {
                     _busquedaCtrl.clear();
                     setState(() {});
@@ -963,32 +1010,35 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
               : null,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          fillColor: _surfaceColor,
+          fillColor: surface,
           filled: true,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
-            borderSide: const BorderSide(color: Colors.black12),
+            borderSide: BorderSide(color: border),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
-            borderSide: const BorderSide(color: Colors.black12),
+            borderSide: BorderSide(color: border),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
-            borderSide: const BorderSide(color: _primaryViolet, width: 1.5),
+            borderSide: BorderSide(color: accent, width: 1.5),
           ),
         ),
       ),
     );
   }
 
-  // ⬇️ NUEVO: AppBar con casita en vez de back arrow (usado en mapa maximizado)
-  PreferredSizeWidget _buildAppBar({required bool maximizado}) {
+  PreferredSizeWidget _buildAppBar(BuildContext context, {required bool maximizado}) {
+    final surface = _surface(context);
+    final text = _text(context);
+    final accent = _accent(context);
+
     return AppBar(
       leading: Padding(
         padding: const EdgeInsets.only(left: 8),
         child: Material(
-          color: _surfaceColor,
+          color: surface,
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
@@ -999,13 +1049,13 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _primaryViolet,
+                  color: accent,
                   width: 1,
                 ),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.home,
-                color: _primaryViolet,
+                color: accent,
                 size: 18,
               ),
             ),
@@ -1016,13 +1066,13 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
         'Colectivos y rutas',
         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
       ),
-      backgroundColor: maximizado ? _surfaceColor : Colors.transparent,
+      backgroundColor: maximizado ? surface : Colors.transparent,
       elevation: 0,
-      foregroundColor: _textDark,
+      foregroundColor: text,
       actions: [
         if (_destinoTocado != null || _rutaSeleccionada != null)
           IconButton(
-            icon: const Icon(Icons.close, color: _textDark),
+            icon: Icon(Icons.close, color: text),
             onPressed: _limpiarSeleccion,
           ),
       ],
@@ -1031,27 +1081,34 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
 
   @override
   Widget build(BuildContext context) {
-    // ⬇️ NUEVO: PopScope intercepta el back del sistema
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: _manejarBack,
-      child: _mapaMaximizado ? _buildMaximizado() : _buildNormal(),
+      child: _mapaMaximizado ? _buildMaximizado(context) : _buildNormal(context),
     );
   }
 
-  Widget _buildMaximizado() {
+  Widget _buildMaximizado(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bgColor,
-      appBar: _buildAppBar(maximizado: true),
+      backgroundColor: _bg(context),
+      appBar: _buildAppBar(context, maximizado: true),
       body: ClipRRect(
         borderRadius: BorderRadius.zero,
-        child: _buildMapaStack(),
+        child: _buildMapaStack(context),
       ),
       bottomNavigationBar: _buildBottomNav(context, 1),
     );
   }
 
-  Widget _buildNormal() {
+  Widget _buildNormal(BuildContext context) {
+    final bg = _bg(context);
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     final filtro = lineaSeleccionada == 'Urbano' ? 'urbano' : 'santa_ana';
     final query = _busquedaCtrl.text.trim().toLowerCase();
     final rutasDeLaPestana = _rutas
@@ -1066,7 +1123,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
       ..sort((a, b) => _compararNatural(a.nombre, b.nombre));
 
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: bg,
       body: Column(
         children: [
           _buildTopBanner(context),
@@ -1075,13 +1132,13 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             height: 250,
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: _surfaceColor,
+              color: surface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.black12),
+              border: Border.all(color: border),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: _buildMapaStack(),
+              child: _buildMapaStack(context),
             ),
           ),
           const SizedBox(height: 14),
@@ -1092,9 +1149,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
             child: Container(
               height: 44,
               decoration: BoxDecoration(
-                color: _surfaceColor,
+                color: surface,
                 borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: Colors.black12),
+                border: Border.all(color: border),
               ),
               child: Row(
                 children: [
@@ -1121,7 +1178,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                             fontWeight: FontWeight.bold,
                             color: lineaSeleccionada == 'Urbano'
                                 ? Colors.white
-                                : _textMuted,
+                                : muted,
                           ),
                         ),
                       ),
@@ -1150,7 +1207,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                             fontWeight: FontWeight.bold,
                             color: lineaSeleccionada == 'Santa Ana'
                                 ? const Color.fromARGB(255, 44, 41, 41)
-                                : _textMuted,
+                                : muted,
                           ),
                         ),
                       ),
@@ -1162,8 +1219,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           ),
           const SizedBox(height: 10),
 
-          // ⬇️ NUEVO: barra de búsqueda entre toggle y lista
-          _buildBuscador(),
+          _buildBuscador(context),
           const SizedBox(height: 10),
 
           Expanded(
@@ -1173,7 +1229,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                       _busquedaCtrl.text.trim().isNotEmpty
                           ? 'No hay líneas que coincidan con "${_busquedaCtrl.text.trim()}"'
                           : 'No hay líneas guardadas',
-                      style: const TextStyle(color: _textMuted),
+                      style: TextStyle(color: muted),
                       textAlign: TextAlign.center,
                     ),
                   )
@@ -1202,13 +1258,11 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? _primaryViolet.withValues(alpha: 0.08)
-                                : _surfaceColor,
+                                ? accent.withValues(alpha: dark ? 0.16 : 0.08)
+                                : surface,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: isSelected
-                                  ? _primaryViolet
-                                  : Colors.black12,
+                              color: isSelected ? accent : border,
                               width: isSelected ? 1.5 : 1,
                             ),
                           ),
@@ -1220,8 +1274,8 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                                     : 'assets/santa_logo.png',
                                 width: 40,
                                 height: 40,
-                                errorBuilder:
-                                    (context, error, stackTrace) => Icon(
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Icon(
                                   Icons.directions_bus,
                                   color: ruta.color,
                                   size: 24,
@@ -1230,26 +1284,24 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       ruta.nombre,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
-                                        color: _textDark,
+                                        color: text,
                                       ),
                                     ),
                                     if (ruta.empresa.isNotEmpty)
                                       Padding(
-                                        padding:
-                                            const EdgeInsets.only(top: 2),
+                                        padding: const EdgeInsets.only(top: 2),
                                         child: Text(
                                           ruta.empresa,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11,
-                                            color: _primaryViolet,
+                                            color: accent,
                                             fontWeight: FontWeight.w500,
                                           ),
                                         ),
@@ -1258,9 +1310,9 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
                                 ),
                               ),
                               if (isSelected)
-                                const Icon(
+                                Icon(
                                   Icons.check_circle,
-                                  color: _primaryViolet,
+                                  color: accent,
                                   size: 20,
                                 ),
                             ],
@@ -1277,18 +1329,23 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
   }
 
   Widget _buildBottomNav(BuildContext context, int currentIndex) {
+    final surface = _surface(context);
+    final border = _border(context);
+    final accent = _accent(context);
+    final muted = _muted(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: _surfaceColor,
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(
-          top: BorderSide(color: Colors.black12, width: 0.5),
+          top: BorderSide(color: border, width: 0.5),
         ),
       ),
       child: BottomNavigationBar(
         backgroundColor: Colors.transparent,
         type: BottomNavigationBarType.fixed,
-        selectedItemColor: _primaryViolet,
-        unselectedItemColor: _textMuted,
+        selectedItemColor: accent,
+        unselectedItemColor: muted,
         currentIndex: currentIndex,
         onTap: (index) {
           if (index == 0) Navigator.pushReplacementNamed(context, '/menu');

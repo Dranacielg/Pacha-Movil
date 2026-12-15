@@ -2,10 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class MapLauncher {
-  static const Color _surfaceColor = Colors.white;
+  // Paleta base claro / oscuro
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  static bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  static Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  static Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  static Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
 
   static Future<void> showAppChooser({
     required BuildContext context,
@@ -40,143 +63,158 @@ class MapLauncher {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: _surfaceColor,
+      backgroundColor: _surface(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10),
-                decoration: BoxDecoration(
-                  color: Colors.black12,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Text(
-                  '¿Cómo querés llegar?',
-                  style: TextStyle(
-                    color: _textDark,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+        final surface = _surface(sheetContext);
+        final text = _text(sheetContext);
+        final muted = _muted(sheetContext);
+        final accent = _accent(sheetContext);
+        final dark = _isDark(sheetContext);
+
+        return Container(
+          color: surface,
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 10),
+                  decoration: BoxDecoration(
+                    color: dark ? Colors.white24 : Colors.black12,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-              ),
-
-              // ─── Opción Mapas (Google Maps, Waze, etc.) ───
-              ListTile(
-                leading: const Icon(Icons.map, color: Colors.green),
-                title: const Text(
-                  'Abrir con la app de Mapas',
-                  style: TextStyle(
-                    color: _textDark,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Google Maps, Waze, etc.',
-                  style: TextStyle(color: _textMuted, fontSize: 12),
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-
-                  final geoUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
-                  final fallbackUri = Uri.parse(
-                    'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
-                  );
-
-                  try {
-                    // platformDefault: en Android muestra el selector de
-                    // aplicaciones si hay más de una que maneje `geo:`.
-                    if (await canLaunchUrl(geoUri)) {
-                      await launchUrl(
-                        geoUri,
-                        mode: LaunchMode.platformDefault,
-                      );
-                    } else if (await canLaunchUrl(fallbackUri)) {
-                      await launchUrl(
-                        fallbackUri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    } else {
-                      if (!context.mounted) return;
-                      _mostrarError(context, 'No hay apps de mapas disponibles');
-                    }
-                  } catch (_) {
-                    if (!context.mounted) return;
-                    _mostrarError(context, 'No se pudo abrir la app de mapas');
-                  }
-                },
-              ),
-
-              // ─── Opción Uber ───
-              if (canLaunchUber)
-                ListTile(
-                  leading: const Icon(Icons.local_taxi, color: _primaryViolet),
-                  title: const Text(
-                    'Pedir un Uber',
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Text(
+                    '¿Cómo querés llegar?',
                     style: TextStyle(
-                      color: _textDark,
+                      color: text,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+
+                // ─── Opción Mapas (Google Maps, Waze, etc.) ───
+                ListTile(
+                  leading: const Icon(Icons.map, color: Colors.green),
+                  title: Text(
+                    'Abrir con la app de Mapas',
+                    style: TextStyle(
+                      color: text,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  subtitle: Text(
+                    'Google Maps, Waze, etc.',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
                   onTap: () async {
                     Navigator.pop(sheetContext);
+
+                    final geoUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
+                    final fallbackUri = Uri.parse(
+                      'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+                    );
+
                     try {
-                      await launchUrl(
-                        uberUri,
-                        mode: LaunchMode.externalApplication,
-                      );
+                      // platformDefault: en Android muestra el selector de
+                      // aplicaciones si hay más de una que maneje `geo:`.
+                      if (await canLaunchUrl(geoUri)) {
+                        await launchUrl(
+                          geoUri,
+                          mode: LaunchMode.platformDefault,
+                        );
+                      } else if (await canLaunchUrl(fallbackUri)) {
+                        await launchUrl(
+                          fallbackUri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      } else {
+                        if (!context.mounted) return;
+                        _mostrarError(
+                          context,
+                          'No hay apps de mapas disponibles',
+                        );
+                      }
                     } catch (_) {
                       if (!context.mounted) return;
                       _mostrarError(
                         context,
-                        'No se pudo abrir Uber. Verificá que esté instalado.',
+                        'No se pudo abrir la app de mapas',
                       );
                     }
                   },
                 ),
 
-              // ─── Opción DiDi ───
-              if (canLaunchDidi)
-                ListTile(
-                  leading: Icon(
-                    Icons.local_taxi,
-                    color: Colors.orange.shade700,
-                  ),
-                  title: const Text(
-                    'Pedir un DiDi',
-                    style: TextStyle(
-                      color: _textDark,
-                      fontWeight: FontWeight.w600,
+                // ─── Opción Uber ───
+                if (canLaunchUber)
+                  ListTile(
+                    leading: Icon(Icons.local_taxi, color: accent),
+                    title: Text(
+                      'Pedir un Uber',
+                      style: TextStyle(
+                        color: text,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      try {
+                        await launchUrl(
+                          uberUri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        _mostrarError(
+                          context,
+                          'No se pudo abrir Uber. Verificá que esté instalado.',
+                        );
+                      }
+                    },
                   ),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    try {
-                      await launchUrl(
-                        didiUri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    } catch (_) {
-                      if (!context.mounted) return;
-                      _mostrarError(
-                        context,
-                        'No se pudo abrir DiDi. Verificá que esté instalado.',
-                      );
-                    }
-                  },
-                ),
 
-              const SizedBox(height: 10),
-            ],
+                // ─── Opción DiDi ───
+                if (canLaunchDidi)
+                  ListTile(
+                    leading: Icon(
+                      Icons.local_taxi,
+                      color: Colors.orange.shade700,
+                    ),
+                    title: Text(
+                      'Pedir un DiDi',
+                      style: TextStyle(
+                        color: text,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      try {
+                        await launchUrl(
+                          didiUri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        _mostrarError(
+                          context,
+                          'No se pudo abrir DiDi. Verificá que esté instalado.',
+                        );
+                      }
+                    },
+                  ),
+
+                const SizedBox(height: 10),
+              ],
+            ),
           ),
         );
       },

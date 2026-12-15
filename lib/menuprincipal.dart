@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'main.dart' show themeController;
 
 class MenuPrincipal extends StatefulWidget {
   const MenuPrincipal({super.key});
@@ -9,12 +10,41 @@ class MenuPrincipal extends StatefulWidget {
 }
 
 class _MenuPrincipalState extends State<MenuPrincipal> {
-  // Colores de referencia
-  static const Color _bgColor = Color(0xFFF6F5FA);
-  static const Color _surfaceColor = Colors.white;
+  // Colores base
+  static const Color _lightBg = Color(0xFFF6F5FA);
+  static const Color _darkBg = Color(0xFF121118);
+
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color _bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
+
+  Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
+
+  Color _border(BuildContext context) =>
+      _isDark(context) ? Colors.white12 : Colors.black12;
 
   String get _nombreUsuario {
     final user = FirebaseAuth.instance.currentUser;
@@ -34,7 +64,6 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     return 'vecino';
   }
 
-  // ⬇️ NUEVO: saludo dinámico según la hora
   String get _saludo {
     final h = DateTime.now().hour;
     if (h >= 6 && h < 12) return 'Buen día';
@@ -45,9 +74,12 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
   bool get _esAdmin =>
       FirebaseAuth.instance.currentUser?.email == 'admin@pacha.com';
 
-  // ⬇️ NUEVO: manejar selección del menú de 3 líneas
   Future<void> _onMenuSelected(String value) async {
     switch (value) {
+      case 'tema':
+        await themeController.toggleDarkMode(!themeController.isDarkMode);
+        if (mounted) setState(() {});
+        break;
       case 'perfil':
         await _mostrarEditarPerfil();
         break;
@@ -88,118 +120,131 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     try {
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: _surfaceColor,
-          title: const Text(
-            'Editar perfil',
-            style: TextStyle(color: _textDark),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Cuenta: ${user.email ?? ""}',
-                  style: const TextStyle(
-                    color: _textMuted,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Nombre',
-                  style: TextStyle(color: _textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: nombreCtrl,
-                  style: const TextStyle(color: _textDark),
-                  decoration: const InputDecoration(
-                    hintText: 'Tu nombre',
-                    hintStyle: TextStyle(color: Colors.black38),
-                    filled: true,
-                    fillColor: _bgColor,
-                    border: OutlineInputBorder(borderSide: BorderSide.none),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Divider(color: Colors.black12),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.lock_reset,
-                    color: _primaryViolet,
-                  ),
-                  title: const Text(
-                    'Cambiar contraseña',
-                    style: TextStyle(color: _textDark, fontSize: 13),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.black38,
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _cambiarPassword();
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.email,
-                    color: _primaryViolet,
-                  ),
-                  title: const Text(
-                    'Cambiar email',
-                    style: TextStyle(color: _textDark, fontSize: 13),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.black38,
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _cambiarEmail();
-                  },
-                ),
-              ],
+        builder: (ctx) {
+          final surface = _surface(ctx);
+          final bg = _bg(ctx);
+          final text = _text(ctx);
+          final muted = _muted(ctx);
+          final accent = _accent(ctx);
+          final dark = _isDark(ctx);
+
+          return AlertDialog(
+            backgroundColor: surface,
+            title: Text(
+              'Editar perfil',
+              style: TextStyle(color: text),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryViolet,
-                foregroundColor: Colors.white,
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Cuenta: ${user.email ?? ""}',
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Nombre',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: nombreCtrl,
+                    style: TextStyle(color: text),
+                    decoration: InputDecoration(
+                      hintText: 'Tu nombre',
+                      hintStyle: TextStyle(
+                        color: dark ? Colors.white38 : Colors.black38,
+                      ),
+                      filled: true,
+                      fillColor: bg,
+                      border: const OutlineInputBorder(
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Divider(color: _border(ctx)),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.lock_reset,
+                      color: accent,
+                    ),
+                    title: Text(
+                      'Cambiar contraseña',
+                      style: TextStyle(color: text, fontSize: 13),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: dark ? Colors.white38 : Colors.black38,
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _cambiarPassword();
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.email,
+                      color: accent,
+                    ),
+                    title: Text(
+                      'Cambiar email',
+                      style: TextStyle(color: text, fontSize: 13),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: dark ? Colors.white38 : Colors.black38,
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _cambiarEmail();
+                    },
+                  ),
+                ],
               ),
-              onPressed: () async {
-                final nuevoNombre = nombreCtrl.text.trim();
-                try {
-                  await user.updateDisplayName(
-                    nuevoNombre.isEmpty ? null : nuevoNombre,
-                  );
-                  await user.reload();
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (!mounted) return;
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('✅ Nombre actualizado')),
-                  );
-                } catch (e) {
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error: $e')),
-                  );
-                }
-              },
-              child: const Text('Guardar'),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancelar', style: TextStyle(color: muted)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primaryViolet,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  final nuevoNombre = nombreCtrl.text.trim();
+                  try {
+                    await user.updateDisplayName(
+                      nuevoNombre.isEmpty ? null : nuevoNombre,
+                    );
+                    await user.reload();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (!mounted) return;
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('✅ Nombre actualizado')),
+                    );
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Error: $e')),
+                    );
+                  }
+                },
+                child: const Text('Guardar'),
+              ),
+            ],
+          );
+        },
       );
     } finally {
       nombreCtrl.dispose();
@@ -213,51 +258,57 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     try {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: _surfaceColor,
-          title: const Text(
-            'Cambiar contraseña',
-            style: TextStyle(color: _textDark),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: actualCtrl,
-                obscureText: true,
-                style: const TextStyle(color: _textDark),
-                decoration: const InputDecoration(
-                  labelText: 'Contraseña actual',
-                  labelStyle: TextStyle(color: _textMuted),
+        builder: (ctx) {
+          final surface = _surface(ctx);
+          final text = _text(ctx);
+          final muted = _muted(ctx);
+
+          return AlertDialog(
+            backgroundColor: surface,
+            title: Text(
+              'Cambiar contraseña',
+              style: TextStyle(color: text),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: actualCtrl,
+                  obscureText: true,
+                  style: TextStyle(color: text),
+                  decoration: InputDecoration(
+                    labelText: 'Contraseña actual',
+                    labelStyle: TextStyle(color: muted),
+                  ),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nuevaCtrl,
+                  obscureText: true,
+                  style: TextStyle(color: text),
+                  decoration: InputDecoration(
+                    labelText: 'Nueva contraseña',
+                    labelStyle: TextStyle(color: muted),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('Cancelar', style: TextStyle(color: muted)),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nuevaCtrl,
-                obscureText: true,
-                style: const TextStyle(color: _textDark),
-                decoration: const InputDecoration(
-                  labelText: 'Nueva contraseña',
-                  labelStyle: TextStyle(color: _textMuted),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primaryViolet,
+                  foregroundColor: Colors.white,
                 ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Cambiar'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryViolet,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Cambiar'),
-            ),
-          ],
-        ),
+          );
+        },
       );
 
       if (ok != true) return;
@@ -315,51 +366,57 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     try {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: _surfaceColor,
-          title: const Text(
-            'Cambiar email',
-            style: TextStyle(color: _textDark),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(color: _textDark),
-                decoration: const InputDecoration(
-                  labelText: 'Nuevo email',
-                  labelStyle: TextStyle(color: _textMuted),
+        builder: (ctx) {
+          final surface = _surface(ctx);
+          final text = _text(ctx);
+          final muted = _muted(ctx);
+
+          return AlertDialog(
+            backgroundColor: surface,
+            title: Text(
+              'Cambiar email',
+              style: TextStyle(color: text),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  style: TextStyle(color: text),
+                  decoration: InputDecoration(
+                    labelText: 'Nuevo email',
+                    labelStyle: TextStyle(color: muted),
+                  ),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  style: TextStyle(color: text),
+                  decoration: InputDecoration(
+                    labelText: 'Tu contraseña actual (para confirmar)',
+                    labelStyle: TextStyle(color: muted),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('Cancelar', style: TextStyle(color: muted)),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: passCtrl,
-                obscureText: true,
-                style: const TextStyle(color: _textDark),
-                decoration: const InputDecoration(
-                  labelText: 'Tu contraseña actual (para confirmar)',
-                  labelStyle: TextStyle(color: _textMuted),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primaryViolet,
+                  foregroundColor: Colors.white,
                 ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Cambiar'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryViolet,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Cambiar'),
-            ),
-          ],
-        ),
+          );
+        },
       );
 
       if (ok != true) return;
@@ -417,15 +474,16 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = _bg(context);
+    final muted = _muted(context);
+
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: bg,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ═══ BANNER SUPERIOR CON CORTE EN OLA ═══
             _buildTopBanner(context),
-
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 20.0,
@@ -434,38 +492,38 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'QUE PA CHA EN JUJUY?',
                     style: TextStyle(
                       fontSize: 11,
-                      color: _textMuted,
+                      color: muted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     '¿Qué pinta hacer hoy?',
-                    style: TextStyle(fontSize: 14, color: _textMuted),
+                    style: TextStyle(fontSize: 14, color: muted),
                   ),
                   const SizedBox(height: 16),
-
                   _buildCategoryCard(
+                    context,
                     title: 'Colectivos y rutas',
                     subtitle: 'Líneas, recorridos y cómo llegar a un destino.',
                     imagePath: 'assets/colesyrutas.jpeg',
                     route: '/colectivos',
                   ),
                   const SizedBox(height: 16),
-
                   _buildCategoryCard(
+                    context,
                     title: 'Eventos en la Ciudad',
                     subtitle: 'Fiestas, ferias y recitales.',
                     imagePath: 'assets/eventos.jpeg',
                     route: '/eventos',
                   ),
                   const SizedBox(height: 16),
-
                   _buildCategoryCard(
+                    context,
                     title: 'Lugares Para Conocer',
                     subtitle: 'Cine, plazas, compras, restaurantes, y más.',
                     imagePath: 'assets/lugaresconocer.jpeg',
@@ -478,12 +536,17 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: _buildBottomNav(context),
     );
   }
 
   Widget _buildTopBanner(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
+    final dark = _isDark(context);
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
 
     return ClipPath(
       clipper: _BannerWaveClipper(),
@@ -507,7 +570,6 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                 ),
               ),
             ),
-            // Degradado oscuro para legibilidad del texto y botones
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -553,74 +615,111 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                           size: 26,
                         ),
                         tooltip: 'Opciones',
-                        color: _surfaceColor,
+                        color: surface,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                         onSelected: _onMenuSelected,
-                        itemBuilder: (context) => [
-                          const PopupMenuItem<String>(
-                            value: 'perfil',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.edit,
-                                  size: 16,
-                                  color: _textMuted,
-                                ),
-                                SizedBox(width: 10),
-                                Text(
-                                  'Editar perfil',
-                                  style: TextStyle(
-                                    color: _textDark,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_esAdmin)
-                            const PopupMenuItem<String>(
-                              value: 'admin',
+                        itemBuilder: (menuCtx) {
+                          final isDarkNow =
+                              Theme.of(menuCtx).brightness == Brightness.dark;
+                          return [
+                            PopupMenuItem<String>(
+                              value: 'tema',
                               child: Row(
                                 children: [
                                   Icon(
-                                    Icons.admin_panel_settings,
-                                    size: 16,
-                                    color: _primaryViolet,
+                                    isDarkNow
+                                        ? Icons.dark_mode
+                                        : Icons.light_mode,
+                                    size: 18,
+                                    color: accent,
                                   ),
-                                  SizedBox(width: 10),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Modo oscuro',
+                                      style: TextStyle(
+                                        color: text,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  Switch(
+                                    value: isDarkNow,
+                                    activeThumbColor: accent,
+                                    onChanged: (val) async {
+                                      Navigator.pop(menuCtx);
+                                      await themeController.toggleDarkMode(val);
+                                      if (mounted) setState(() {});
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'perfil',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.edit,
+                                    size: 16,
+                                    color: muted,
+                                  ),
+                                  const SizedBox(width: 10),
                                   Text(
-                                    'Panel Admin',
+                                    'Editar perfil',
                                     style: TextStyle(
-                                      color: _primaryViolet,
+                                      color: text,
                                       fontSize: 13,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          const PopupMenuItem<String>(
-                            value: 'salir',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.logout,
-                                  size: 16,
-                                  color: _primaryViolet,
+                            if (_esAdmin)
+                              PopupMenuItem<String>(
+                                value: 'admin',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.admin_panel_settings,
+                                      size: 16,
+                                      color: accent,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Panel Admin',
+                                      style: TextStyle(
+                                        color: accent,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                SizedBox(width: 10),
-                                Text(
-                                  'Cerrar sesión',
-                                  style: TextStyle(
-                                    color: _primaryViolet,
-                                    fontSize: 13,
+                              ),
+                            PopupMenuItem<String>(
+                              value: 'salir',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.logout,
+                                    size: 16,
+                                    color: accent,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    'Cerrar sesión',
+                                    style: TextStyle(
+                                      color: accent,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ];
+                        },
                       ),
                     ],
                   ),
@@ -629,9 +728,9 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                     children: [
                       Text(
                         '$_saludo,',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: Colors.white70,
+                          color: dark ? Colors.white70 : Colors.white70,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -654,20 +753,29 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     );
   }
 
-  Widget _buildCategoryCard({
+  Widget _buildCategoryCard(
+    BuildContext context, {
     required String title,
     required String subtitle,
     required String imagePath,
     required String route,
   }) {
+    final surface = _surface(context);
+    final bg = _bg(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return GestureDetector(
       onTap: () => Navigator.pushNamed(context, route),
       child: Container(
         height: 180,
         decoration: BoxDecoration(
-          color: _surfaceColor,
+          color: surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.black12),
+          border: Border.all(color: border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -675,11 +783,11 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
             Expanded(
               child: Container(
                 width: double.infinity,
-                decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.vertical(
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(16),
                   ),
-                  color: Color(0xFFEAE7F2),
+                  color: dark ? const Color(0xFF282536) : const Color(0xFFEAE7F2),
                 ),
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(
@@ -688,11 +796,10 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                   child: Image.asset(
                     imagePath,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const Center(
+                    errorBuilder: (context, error, stackTrace) => Center(
                       child: Icon(
                         Icons.image,
-                        color: Colors.black26,
+                        color: dark ? Colors.white24 : Colors.black26,
                         size: 40,
                       ),
                     ),
@@ -711,18 +818,18 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: _textDark,
+                            color: text,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           subtitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: _textMuted,
+                            color: muted,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -733,13 +840,13 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: _bgColor,
+                      color: bg,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_outward,
                       size: 16,
-                      color: _primaryViolet,
+                      color: accent,
                     ),
                   ),
                 ],
@@ -751,19 +858,24 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     );
   }
 
-  Widget _buildBottomNav() {
+  Widget _buildBottomNav(BuildContext context) {
+    final surface = _surface(context);
+    final border = _border(context);
+    final accent = _accent(context);
+    final muted = _muted(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: _surfaceColor,
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(
-          top: BorderSide(color: Colors.black12, width: 0.5),
+          top: BorderSide(color: border, width: 0.5),
         ),
       ),
       child: BottomNavigationBar(
         backgroundColor: Colors.transparent,
         type: BottomNavigationBarType.fixed,
-        selectedItemColor: _primaryViolet,
-        unselectedItemColor: _textMuted,
+        selectedItemColor: accent,
+        unselectedItemColor: muted,
         currentIndex: 0,
         onTap: _onItemTapped,
         selectedFontSize: 11,

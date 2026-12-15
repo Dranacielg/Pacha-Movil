@@ -14,11 +14,41 @@ class ResenaModal extends StatefulWidget {
 }
 
 class _ResenaModalState extends State<ResenaModal> {
-  static const Color _bgColor = Color(0xFFF6F5FA);
-  static const Color _surfaceColor = Colors.white;
+  // Paleta base claro / oscuro
+  static const Color _lightBg = Color(0xFFF6F5FA);
+  static const Color _darkBg = Color(0xFF121118);
+
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color _bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
+
+  Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
+
+  Color _border(BuildContext context) =>
+      _isDark(context) ? Colors.white12 : Colors.black12;
 
   late final TextEditingController _comentarioCtrl;
 
@@ -97,17 +127,20 @@ class _ResenaModalState extends State<ResenaModal> {
   }
 
   Widget _buildEstrellas(
+    BuildContext context,
     String titulo,
     double valorActual,
     ValueChanged<double> onChanged,
   ) {
+    final text = _text(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           titulo,
-          style: const TextStyle(
-            color: _textDark,
+          style: TextStyle(
+            color: text,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -131,10 +164,18 @@ class _ResenaModalState extends State<ResenaModal> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = _bg(context);
+    final surface = _surface(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: _surfaceColor,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
@@ -153,7 +194,7 @@ class _ResenaModalState extends State<ResenaModal> {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: Colors.black12,
+                  color: dark ? Colors.white24 : Colors.black12,
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
@@ -162,8 +203,8 @@ class _ResenaModalState extends State<ResenaModal> {
               widget.existente != null
                   ? 'Editar tu opinión sobre ${widget.lugar.nombre}'
                   : 'Opinar sobre ${widget.lugar.nombre}',
-              style: const TextStyle(
-                color: _textDark,
+              style: TextStyle(
+                color: text,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
@@ -171,17 +212,17 @@ class _ResenaModalState extends State<ResenaModal> {
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.person,
                   size: 14,
-                  color: _textMuted,
+                  color: muted,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'Comentando como $_nombreActual',
-                    style: const TextStyle(
-                      color: _textMuted,
+                    style: TextStyle(
+                      color: muted,
                       fontSize: 12,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -191,16 +232,19 @@ class _ResenaModalState extends State<ResenaModal> {
             ),
             const SizedBox(height: 15),
             _buildEstrellas(
+              context,
               'Estética del lugar',
               _estetica,
               (v) => setState(() => _estetica = v),
             ),
             _buildEstrellas(
+              context,
               'Atención',
               _atencion,
               (v) => setState(() => _atencion = v),
             ),
             _buildEstrellas(
+              context,
               'Servicios y productos',
               _servicios,
               (v) => setState(() => _servicios = v),
@@ -208,26 +252,26 @@ class _ResenaModalState extends State<ResenaModal> {
             const SizedBox(height: 10),
             TextField(
               controller: _comentarioCtrl,
-              style: const TextStyle(color: _textDark, fontSize: 14),
+              style: TextStyle(color: text, fontSize: 14),
               maxLines: 4,
               maxLength: _maxComentario,
               decoration: InputDecoration(
                 labelText: 'Dejá tu comentario...',
-                labelStyle: const TextStyle(color: _textMuted, fontSize: 13),
-                counterStyle: const TextStyle(color: _textMuted, fontSize: 11),
+                labelStyle: TextStyle(color: muted, fontSize: 13),
+                counterStyle: TextStyle(color: muted, fontSize: 11),
                 filled: true,
-                fillColor: _bgColor,
+                fillColor: bg,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Colors.black12),
+                  borderSide: BorderSide(color: border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Colors.black12),
+                  borderSide: BorderSide(color: border),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: _primaryViolet, width: 1.5),
+                  borderSide: BorderSide(color: accent, width: 1.5),
                 ),
               ),
             ),

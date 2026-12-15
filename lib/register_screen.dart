@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -9,12 +9,41 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  // Paleta de referencia
-  static const Color _bgColor = Color(0xFFF6F5FA);
-  static const Color _surfaceColor = Colors.white;
+  // Paleta base claro / oscuro
+  static const Color _lightBg = Color(0xFFF6F5FA);
+  static const Color _darkBg = Color(0xFF121118);
+
+  static const Color _lightSurface = Colors.white;
+  static const Color _darkSurface = Color(0xFF1E1C28);
+
   static const Color _primaryViolet = Color(0xFF6B3FA0);
-  static const Color _textDark = Color(0xFF1F1D2B);
-  static const Color _textMuted = Color(0xFF6E6B7B);
+  static const Color _darkVioletAccent = Color(0xFFB794F4);
+
+  static const Color _lightText = Color(0xFF1F1D2B);
+  static const Color _darkText = Color(0xFFF3F1F8);
+
+  static const Color _lightMuted = Color(0xFF6E6B7B);
+  static const Color _darkMuted = Color(0xFFA5A0B8);
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color _bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
+
+  Color _surface(BuildContext context) =>
+      _isDark(context) ? _darkSurface : _lightSurface;
+
+  Color _text(BuildContext context) =>
+      _isDark(context) ? _darkText : _lightText;
+
+  Color _muted(BuildContext context) =>
+      _isDark(context) ? _darkMuted : _lightMuted;
+
+  Color _accent(BuildContext context) =>
+      _isDark(context) ? _darkVioletAccent : _primaryViolet;
+
+  Color _border(BuildContext context) =>
+      _isDark(context) ? Colors.white12 : Colors.black12;
 
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -76,8 +105,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final user = userCredential.user;
       if (user != null) {
         await user.updateDisplayName(name);
-        // Refresca el estado local del usuario para que displayName
-        // esté disponible de inmediato en el resto de la app.
         await user.reload();
       }
 
@@ -111,8 +138,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = _bg(context);
+    final text = _text(context);
+    final muted = _muted(context);
+    final accent = _accent(context);
+
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: bg,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text(
@@ -132,37 +164,38 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildBanner(),
+              _buildBanner(context),
               Padding(
                 padding: const EdgeInsets.all(24.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Jujuy se vive mejor\njuntos.',
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
-                        color: _textDark,
+                        color: text,
                         height: 1.2,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Creá tu cuenta, guardá tus lugares favoritos y no te pierdas ningún encuentro.',
-                      style: TextStyle(fontSize: 13, color: _textMuted),
+                      style: TextStyle(fontSize: 13, color: muted),
                     ),
                     const SizedBox(height: 24),
 
                     // Nombre
-                    const _FieldLabel('Nombre y apellido'),
+                    _FieldLabel('Nombre y apellido', color: text),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameController,
-                      style: const TextStyle(color: _textDark),
+                      style: TextStyle(color: text),
                       autofillHints: const [AutofillHints.name],
                       textInputAction: TextInputAction.next,
                       decoration: _inputDecoration(
+                        context,
                         hint: '¿Cómo te llamás?',
                         icon: Icons.person_outline,
                       ),
@@ -170,15 +203,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     const SizedBox(height: 16),
 
                     // Email
-                    const _FieldLabel('Email'),
+                    _FieldLabel('Email', color: text),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _emailController,
-                      style: const TextStyle(color: _textDark),
+                      style: TextStyle(color: text),
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
                       textInputAction: TextInputAction.next,
                       decoration: _inputDecoration(
+                        context,
                         hint: 'Tu email',
                         icon: Icons.mail_outline,
                       ),
@@ -186,15 +220,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     const SizedBox(height: 16),
 
                     // Contraseña
-                    const _FieldLabel('Contraseña'),
+                    _FieldLabel('Contraseña', color: text),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: _textDark),
+                      style: TextStyle(color: text),
                       autofillHints: const [AutofillHints.newPassword],
                       textInputAction: TextInputAction.next,
                       decoration: _inputDecoration(
+                        context,
                         hint: 'Creá una contraseña',
                         icon: Icons.lock_outline,
                         suffix: IconButton(
@@ -202,7 +237,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             _obscurePassword
                                 ? Icons.visibility_off
                                 : Icons.visibility,
-                            color: _textMuted,
+                            color: muted,
                           ),
                           onPressed: () => setState(
                             () => _obscurePassword = !_obscurePassword,
@@ -211,22 +246,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Usá al menos 6 caracteres.',
-                      style: TextStyle(color: _textMuted, fontSize: 11),
+                      style: TextStyle(color: muted, fontSize: 11),
                     ),
                     const SizedBox(height: 16),
 
                     // Confirmar contraseña
-                    const _FieldLabel('Confirmar contraseña'),
+                    _FieldLabel('Confirmar contraseña', color: text),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _confirmPasswordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: _textDark),
+                      style: TextStyle(color: text),
                       autofillHints: const [AutofillHints.newPassword],
                       textInputAction: TextInputAction.done,
                       decoration: _inputDecoration(
+                        context,
                         hint: 'Repetí tu contraseña',
                         icon: Icons.lock_outline,
                         suffix: IconButton(
@@ -234,7 +270,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             _obscurePassword
                                 ? Icons.visibility_off
                                 : Icons.visibility,
-                            color: _textMuted,
+                            color: muted,
                           ),
                           onPressed: () => setState(
                             () => _obscurePassword = !_obscurePassword,
@@ -251,15 +287,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           value: _termsAccepted,
                           activeColor: _primaryViolet,
                           checkColor: Colors.white,
-                          side: const BorderSide(color: _textMuted),
+                          side: BorderSide(color: muted),
                           onChanged: (val) =>
                               setState(() => _termsAccepted = val ?? false),
                         ),
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Acepto los Términos y condiciones y la Política de privacidad.',
                             style: TextStyle(
-                              color: _textMuted,
+                              color: muted,
                               fontSize: 12,
                             ),
                           ),
@@ -313,19 +349,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
+                          Text(
                             '¿Ya tenés cuenta? ',
                             style: TextStyle(
-                              color: _textMuted,
+                              color: muted,
                               fontSize: 13,
                             ),
                           ),
                           GestureDetector(
                             onTap: () => Navigator.pop(context),
-                            child: const Text(
+                            child: Text(
                               'Iniciá sesión',
                               style: TextStyle(
-                                color: _primaryViolet,
+                                color: accent,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
@@ -344,7 +380,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _buildBanner() {
+  Widget _buildBanner(BuildContext context) {
+    final bg = _bg(context);
+    final text = _text(context);
+
     return SizedBox(
       height: 200,
       width: double.infinity,
@@ -368,8 +407,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.black.withValues(alpha: 0.35),
-                  _bgColor.withValues(alpha: 0.25),
-                  _bgColor,
+                  bg.withValues(alpha: 0.25),
+                  bg,
                 ],
               ),
             ),
@@ -382,19 +421,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Row(
                   children: [
                     Icon(
                       Icons.location_on,
-                      color: _textDark,
+                      color: text,
                       size: 14,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Text(
                       'CERROS 7 COLORES - JUJUY, ARGENTINA',
                       style: TextStyle(
-                        color: _textDark,
+                        color: text,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 1,
@@ -410,29 +449,38 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  InputDecoration _inputDecoration({
+  InputDecoration _inputDecoration(
+    BuildContext context, {
     required String hint,
     required IconData icon,
     Widget? suffix,
   }) {
+    final surface = _surface(context);
+    final accent = _accent(context);
+    final border = _border(context);
+    final dark = _isDark(context);
+
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Colors.black38, fontSize: 14),
-      prefixIcon: Icon(icon, color: _primaryViolet),
+      hintStyle: TextStyle(
+        color: dark ? Colors.white38 : Colors.black38,
+        fontSize: 14,
+      ),
+      prefixIcon: Icon(icon, color: accent),
       suffixIcon: suffix,
       filled: true,
-      fillColor: _surfaceColor,
+      fillColor: surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.black12),
+        borderSide: BorderSide(color: border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.black12),
+        borderSide: BorderSide(color: border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _primaryViolet, width: 1.5),
+        borderSide: BorderSide(color: accent, width: 1.5),
       ),
     );
   }
@@ -440,14 +488,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
 class _FieldLabel extends StatelessWidget {
   final String text;
-  const _FieldLabel(this.text);
+  final Color color;
+  const _FieldLabel(this.text, {required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
-        color: _RegisterScreenState._textDark,
+      style: TextStyle(
+        color: color,
         fontSize: 13,
         fontWeight: FontWeight.w500,
       ),
