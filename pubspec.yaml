@@ -1,0 +1,69 @@
+name: definitiva
+description: "A new Flutter project."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # ── Mapas y geolocalización ──
+  flutter_map: ^8.3.2                     # ⬆️ 7.0.2 → 8.3.2 (mayor)
+  latlong2: ^0.9.1
+  flutter_map_cache: ^2.1.2               # ⬆️ 1.5.2 → 2.1.2 (mayor)
+  flutter_map_location_marker: ^10.3.0    # ⬆️ 9.1.0 → 10.3.0 (mayor)
+  geolocator: ^14.1.2                     # ⬆️ 13.0.1 → 14.1.2 (mayor)
+
+  # ── Caché de tiles (reemplazo del paquete discontinuado) ──
+  dio: ^5.4.0
+  http_cache_file_store: ^2.0.2           # 🔄 reemplaza a dio_cache_interceptor_file_store
+  path_provider: ^2.1.5
+
+  # ── Estado local ──
+  shared_preferences: ^2.2.2
+
+  # ── Firebase ──
+  firebase_core: ^5.2.0                   # ⬆️ 5.1.0 → 5.2.0 (parche)
+  cloud_firestore: ^7.2.0                 # ⬆️ 7.1.0 → 7.2.0 (parche, si existe)
+  firebase_auth: ^7.1.0                   # ⬆️ 7.0.1 → 7.1.0 (parche, si existe)
+
+  # ── Utilidades ──
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/
+
+# Configuración del ícono de la app
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icon/icono_escritorio.png"
+  min_sdk_android: 21
+
+# Configuración del Splash Screen
+flutter_native_splash:
+  color: "#F6F5FA"
+  image: "assets/icon/logo_splashHD.jpeg"
+
+  android_12:
+    color: "#F6F5FA"
+    image: "assets/icon/logo_splashHD.jpeg"
+    icon_background_color: "#F6F5FA"
+
+  ios: true
+  android: true
