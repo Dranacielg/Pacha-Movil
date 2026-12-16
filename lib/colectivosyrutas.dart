@@ -830,7 +830,7 @@ class _ColectivosY_RutasState extends State<ColectivosY_Rutas> {
           ),
         if (!_modoMira)
           Positioned(
-            bottom: 12,
+            top: 12,
             right: 12,
             child: Row(
               mainAxisSize: MainAxisSize.min,
